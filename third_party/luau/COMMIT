@@ -1,0 +1,1 @@
+3d91c9d5c280c95bfc4be63aac46012cf861d394 (luau-lang/luau, the commit vise-luau 0.4.0 pins; only Ast, Bytecode, Compiler, VM, Common copied, for the offline test runner)

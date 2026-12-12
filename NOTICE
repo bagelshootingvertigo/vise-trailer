@@ -1,0 +1,48 @@
+vise-trailer ("Trailer Hoes")
+Copyright (C) 2026 bagelshootingvertigo
+https://github.com/bagelshootingvertigo/vise-trailer
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version, with the additional terms below. It is distributed in the hope that it
+will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the file LICENSE for
+the full GNU General Public License, version 3.
+
+ADDITIONAL TERMS (GNU GPL version 3, section 7(b): author attribution)
+
+1. Anyone who conveys this program, a modified version of it, a fork of it, or
+   any work based on it must keep this NOTICE file, unchanged, together with
+   the work.
+
+2. Such a work must name the original as its basis, in its README (or other
+   main description) and in the notes of every release it publishes, with a
+   line equal in meaning to:
+
+       Based on vise-trailer by bagelshootingvertigo
+       (https://github.com/bagelshootingvertigo/vise-trailer)
+
+3. Where such a work shows credits or an "about" page in its user interface,
+   that line belongs there as well.
+
+These are additional terms permitted by section 7(b) of the GNU GPL version 3.
+They apply to every copy of this program and to every work based on it, and
+they may not be removed from it.
+
+THIRD-PARTY PARTS (each under its own license, kept in its folder)
+
+- third_party/luau: Luau, Copyright (c) 2019-2026 Roblox Corporation, MIT
+  License (used only to run the offline tests).
+- plugin/third_party/vise-sdk: the VISE plugin SDK, Copyright (c) 2026
+  letilav0, MIT License.
+- tests/lib: unchanged copies of VISE 0.4.0 UI-kit scripts, Copyright (c) 2026
+  letilav0, MIT License (only for the offline tests).
+
+Thanks: VISE by letilav0; the VICEHUSTLING mod (sylvester), whose published
+behaviour (opening apps with RB, drawing into the phone's render target,
+paying through the wallet) this project learned from; no code was copied.
+
+"Grand Theft Auto" and "GTA" are trademarks of Take-Two Interactive Software.
+This project is not affiliated with or endorsed by Rockstar Games or
+Take-Two Interactive.
