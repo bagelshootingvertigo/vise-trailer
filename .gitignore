@@ -1,0 +1,8 @@
+build/
+plugin/build/
+r.log
+*.obj
+*.exp
+*.lib
+scripts/.data/
+dist/
