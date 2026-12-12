@@ -17,7 +17,7 @@ Store your stash bags in them, like in a car's trunk.
 - **Trader**: a trailer dealer on the map who sells the same models in person.
 - **Languages**: English, German, French, Spanish, Italian, Portuguese, Polish (follows the game).
 
-Prices are paid from your in-game cash by the small plugin `vise-trailer-cash.asi`.
+Buying and selling uses your in-game money, through the small plugin `vise-trailer-cash.asi`.
 
 ## Requirements
 
@@ -65,7 +65,7 @@ reloads the script while the game runs. A few you may want:
 |---|---|
 | `storage_spaces` | Bags each trailer model holds, e.g. `trailersmall = 2`, `trailercar = 0` (0 = no storage). The game gives every trailer 4; more than 4 is untested. |
 | `trailer_storage` | `false` turns the trailer storage off. |
-| `charge_money` | `false` makes trailers free (no plugin needed then). |
+| `charge_money` | `false` makes trailers free. |
 | `show_prices` | Prices in the shop list. |
 | `marker`, `map_blip` | The marker over your trailers and their map icons. |
 
