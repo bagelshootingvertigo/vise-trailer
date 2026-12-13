@@ -199,9 +199,10 @@ do
     check(o[1].detail == "10 m" and o[2].detail == "900 m" and Core.row_texts(o)[1] == "Nah #2", "owned rows: distance in the app, not in the list menu")
     check(list[1].id == 1, "owned rows leave the list's order alone")
     local tr = Core.trailer_rows(list[1])
-    check(tr[1].action == "deliver" and tr[2].action == "sell_ask" and tr[3].action == "owned", "trailer rows")
+    check(tr[1].action == "deliver" and tr[2].action == "route" and tr[2].text == "Auf GPS markieren" and tr[3].action == "sell_ask"
+        and tr[4].action == "owned", "trailer rows (0.4.3: \"Auf GPS markieren\", one press)")
     local trn = Core.trailer_rows(list[1], true)
-    check(#trn == 4 and trn[3].action == "storage" and trn[3].arg == 1 and trn[3].text == "Lager" and trn[4].action == "owned",
+    check(#trn == 5 and trn[4].action == "storage" and trn[4].arg == 1 and trn[4].text == "Lager" and trn[5].action == "owned",
         "0.3.49: at the trailer its storage comes after Verkaufen")
     local st = Core.storage_rows(1, { 90, 0 }, 4, 1)
     check(#st == 4 and st[1].text == "Tasche nehmen (" .. Core.format_price(90) .. ")" and st[1].action == "bag_take"
@@ -398,6 +399,32 @@ do
     local rows = Core.sell_rows(small, 1200)
     check(rows[2].text == "Ja, für $1.200 verkaufen" and rows[2].action == "sell", "the yes row says what selling pays back")
     check(string.find(Core.sell_rows(small, 0)[2].text, "verkaufen", 1, true) ~= nil, "nothing back: the old yes row")
+end
+
+-- 0.4.0: the trailers in the player's story save, as one line
+do
+    local list = {
+        { id = 3, hash = Core.CATALOG[1].hash, name = "x", x = -447.541, y = 1217.456, z = 2.66, heading = 2.897 },
+        { id = 7, hash = Core.CATALOG[2].hash, name = "y", x = 10, y = -20.5, z = 0, heading = 0 },
+    }
+    local s = Core.encode_save(list, 9)
+    check(string.sub(s, 1, 5) == "T1;9;" and #s < 200, "story save: one short line (" .. #s .. " bytes)")
+    local back = Core.load_save(Core.decode_save(s))
+    check(#back.trailers == 2 and back.next_id == 9 and back.trailers[1].id == 3 and back.trailers[2].id == 7,
+        "story save: the list comes back")
+    check(math.abs(back.trailers[1].x - -447.54) < 0.001 and back.trailers[1].hash == Core.CATALOG[1].hash
+        and back.trailers[1].name == Core.CATALOG[1].name, "story save: positions to the centimetre, names from the catalog")
+    local ten = {}
+    for i = 1, Core.MAX_OWNED do
+        table.insert(ten, { id = 1000 + i, hash = Core.CATALOG[11].hash, name = "z", x = -12345.67, y = -12345.67, z = -123.45, heading = -3.141 })
+    end
+    check(#Core.encode_save(ten, 99999) < 4096, "story save: a full list fits into 4096 bytes")
+    check(Core.decode_save("nonsense") == nil and Core.decode_save(nil) == nil and #Core.load_save(Core.decode_save("T1;5;")).trailers == 0,
+        "story save: anything else is no list")
+    check(Core.load_save(Core.decode_save("T1;5;1,0x1,a,b,c,d")).dropped == 1, "story save: a broken entry is dropped")
+    Core.GAME_NAMES.trailersmall = "Utility Trailer"
+    check(Core.model_name("trailersmall") == "Utility Trailer", "the game's own name comes first")
+    Core.GAME_NAMES.trailersmall = nil
 end
 
 print(string.format("core: %d passed, %d failed", passed, failed))
