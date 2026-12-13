@@ -77,10 +77,10 @@ W = {
     entity_blips = false, -- the game makes no blips on entities (so in game); the blip is bound afterwards
     blip_at = {} :: { [number]: { number } }, -- position blips: where they are
     walls = {} :: { { number } }, -- boxes x1,y1,z1,x2,y2,z2 that block lines (houses, roofs)
-    cash = 50000, -- the wallet
-    cash_plugin = true, -- vise-trailer-cash is there: takes a "pay" request from the store
-    plugin_last = -1, -- the last request it took
-    charges = 0, -- requests it took
+    cash = 500000, -- the wallet
+    fake_cash_plugin = true, -- 0.4.2: the plugin vise-trailer-cash books what the app asks under "cash"
+    cash_plugin = true, -- VISE::_ADD_CASH is there (VISE 0.5.0; up to 0.3.65 the plugin vise-trailer-cash)
+    charges = 0, -- money taken
     ped_money = 0, -- PED::GET/SET_PED_MONEY of the player: where the plugin answers (0.3.32)
     ped_money_sets = 0,
     ground_z = 10,
@@ -521,7 +521,7 @@ N["MAP::GET_BLIP_FROM_ENTITY"] = function(h)
 end
 local blip_style_of: { [number]: number } = {} -- blip id -> style it was made with
 N["MAP::BLIP_ADD_FOR_ENTITY"] = function(style, h, kind, p3, x, y, z, p5)
-    assert(style == 0xD5287ECC, "blip style")
+    assert(style == 0xD5287ECC or style == 0x7A11E401, "blip style (the parked vehicle style, or ours: 25)")
     assert(kind == 0xEA2BE367 and p3 == 0 and p5 == true, "entity blip arguments (as the game's scripts pass them)")
     if not W.entity_blips then
         return 0
@@ -978,6 +978,47 @@ end
 N["INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"] = function(ped)
     return if ped == PLAYER then 7 else -1
 end
+-- 0.4.0: money through VISE (0.5.0): the account (PATHSET_PLAYER_CURRENCY_BANK) is W.cash; an older
+-- VISE has no such native
+N["VISE::_ADD_CASH"] = function(bucket, delta)
+    if not W.cash_plugin then
+        error("no native VISE::_ADD_CASH")
+    end
+    if bucket ~= 0x545AA73A then
+        return -1
+    end
+    if delta ~= 0 then
+        W.vise_bookings = (W.vise_bookings or 0) + 1 -- 0.4.2: the app only reads the balance through VISE
+    end
+    W.cash = math.clamp(W.cash + delta, 0, 999999999)
+    return W.cash
+end
+-- the game's own words for a label: W.game_words[hash] (0.4.0)
+N["VISE::_GET_TEXT_LABEL"] = function(label, out, size)
+    local w = (W.game_words or {})[label]
+    if w == nil or #w + 1 > size then
+        return 0
+    end
+    buffer.writestring(out, 0, w)
+    buffer.writeu8(out, #w, 0)
+    W.labels_read = (W.labels_read or 0) + 1
+    return #w
+end
+-- a GPS route in a slot (0.4.0); 0.4.3: no waypoint
+N["VISE::_START_GPS_ROUTE"] = function(slot, colour, flags, x, y, z, h)
+    W.routes = W.routes or {}
+    W.routes[slot] = { colour = colour, x = x, y = y, z = z, h = h }
+    W.routes_set = (W.routes_set or 0) + 1
+    return 1
+end
+N["PATH::_STOP_ROUTE_IN_GPS_SLOT"] = function(slot)
+    if W.routes then
+        W.routes[slot] = nil
+    end
+end
+N["HUD::_SET_NEW_WAYPOINT_AT_COORD"] = function()
+    W.waypoints_set = (W.waypoints_set or 0) + 1
+end
 N["PED::GET_PED_MONEY"] = function(h)
     return if h == PLAYER then W.ped_money else 0
 end
@@ -1196,6 +1237,11 @@ local function make_vise()
         end,
     }
     v.gameui = {
+        hud = function(kind, first, second, pic, seconds)
+            W.huds8 = W.huds8 or {}
+            table.insert(W.huds8, { kind = kind, first = first, second = second, seconds = seconds })
+            return 9
+        end,
         prompt = function(text)
             W.prompts_made = (W.prompts_made or 0) + 1
             W.prompt_text = text
@@ -1246,6 +1292,40 @@ local function make_vise()
             end,
         },
     }
+    -- VISE 0.5.0 (0.4.0): only in the scenario that turns it on (25); everywhere else as on 0.4.0
+    local F = W.five
+    if F then
+        v.gameui.phone.app_poll = function(id)
+            local n = F.launches
+            F.launches = 0
+            return n
+        end
+        v.gameui.save_get = function(name)
+            if name ~= "vise_trailer" then
+                return F.gen, nil, "empty"
+            end
+            return F.gen, F.payload, if F.payload == nil then "empty" else nil
+        end
+        v.gameui.save_set = function(name, gen, payload)
+            if gen ~= F.gen then
+                return false, "stale"
+            end
+            assert(type(payload) == "string" and #payload <= 4096, "a save is a string of at most 4096 bytes")
+            F.payload = payload
+            F.sets += 1
+            return true
+        end
+        v.gameui.map = {
+            style_add = function(name, look)
+                F.look = look
+                return 0x7A11E401
+            end,
+            style_remove = function(h)
+                F.removed = h
+                return true
+            end,
+        }
+    end
     return v
 end
 
@@ -1268,6 +1348,11 @@ local function load_vm()
     if W.settings.toasts == nil then
         W.settings.toasts = false
     end
+    -- the drawn money notice (0.4.1) has its own check (21); elsewhere the screen as before
+    if W.settings.money_notice == nil then
+        W.settings.money_notice = "off"
+    end
+    -- 0.4.2: bookings through the plugin have their own check (money by the game); elsewhere through VISE
     -- the 0.3.41-0.3.43 probes are off in the script; the tests keep them running
     for _, k in { "inventory_probe", "storage_probe", "inventory_list", "plugin_item_dump" } do
         if W.settings[k] == nil then
@@ -1310,43 +1395,26 @@ local function tick(n: number?, dt: number?)
             W.ents[new_handle()] = p
         end
         W.pending = {}
+        -- 0.4.2: a stand-in for the plugin vise-trailer-cash: books what the app asked under "cash"
+        local req = W.disk.cash
+        if W.fake_cash_plugin and type(req) == "table" and req.cash_n ~= W.cash_seen then
+            W.cash_seen = req.cash_n
+            W.cash = math.clamp(W.cash + req.cash_delta, 0, 999999999)
+            W.game_booked = (W.game_booked or 0) + 1
+            if req.cash_delta < 0 then
+                W.charges += 1
+                W.pay_amount = -req.cash_delta
+            else
+                W.credits = (W.credits or 0) + 1
+                W.pay_credit = true
+            end
+        end
         drive_world(dt or (1 / 30))
         W.frame = {}
         W.sprites = {}
         W.frame_no += 1
         for _, f in vm.ticks do
             f(dt or (1 / 30))
-        end
-        -- the plugin vise-trailer-cash: takes a request once, when the wallet has enough
-        local req = W.disk.pay
-        if W.cash_plugin and type(req) == "table" and req.id ~= W.plugin_last and req.dump == true then
-            -- 0.3.6: only lists item stacks; no money, no answer
-            W.plugin_last = req.id
-            W.dumps = (W.dumps or 0) + 1
-            req = nil
-        end
-        if W.cash_plugin and type(req) == "table" and req.id ~= W.plugin_last then
-            W.plugin_last = req.id
-            W.pay_inv = req.inv
-            W.pay_ped = req.ped
-            W.pay_bank = req.bank
-            W.pay_amount = req.amount
-            -- the answer, in the player's ped money: 40000 + code * 1000 + id % 1000
-            local code = 2
-            W.pay_credit = req.credit == true
-            if req.credit == true then
-                -- money back (0.3.38: a trailer sold)
-                W.cash += req.amount
-                W.credits = (W.credits or 0) + 1
-                code = if W.credit_as_cash then 4 else 1
-            elseif W.cash >= req.amount then
-                W.cash -= req.amount
-                W.charges += 1
-                code = 1
-            end
-            if not W.plugin_mute then
-                W.ped_money = 40000 + code * 1000 + req.id % 1000
-            end
         end
         W.pad = {}
         W.prompt_press = false
@@ -1496,16 +1564,13 @@ check(W.blocked > blocked, "the phone's buttons are held while the app is open")
 
 -- 4. buy the boat trailer (third row of the shop) on foot, facing north
 pad("A")
-check(shown("Trailer kaufen") and shown("Bootsanhänger") and shown("$3.500") and shown_part("0/10"), "shop page drawn")
+check(shown("Trailer kaufen") and shown("Bootsanhänger") and shown("$35.000") and shown_part("0/10"), "shop page drawn")
 pad("DPAD_DOWN")
 pad("DPAD_DOWN")
 local hints_before_buy = #W.hints
 pad("A")
-check(#saved() == 0 and shown_part("Bezahlung läuft") and W.disk.pay ~= nil and W.disk.pay.amount == 3500,
-    "paying first: the plugin is asked for $3.500, nothing saved yet")
-seconds(0.5)
-check(W.cash == 50000 - 3500 and W.charges == 1, "the plugin took the price from the wallet, once")
-check(#saved() == 1 and saved()[1].hash == BOAT and W.disk.pay == nil, "paid: the purchase is saved, the request gone")
+check(W.cash == 500000 - 35000 and W.charges == 1 and W.pay_amount == 35000, "0.4.2: the game (the plugin) took the price from the account")
+check(#saved() == 1 and saved()[1].hash == BOAT and W.disk.pay == nil, "paid: the purchase is saved, no request for a plugin")
 check(shown("Bootsanhänger wird geliefert.") and shown_part("1/10"), "the app says it's on its way")
 check(#W.hints == hints_before_buy, "no hint box while the app is open")
 phone(false)
@@ -1640,6 +1705,18 @@ seconds(3)
 local _, boat3 = only_vehicle(BOAT)
 check(boat3 ~= nil and math.abs(boat3.x - 506) < 0.01 and math.abs(boat3.y - 503) < 0.01, "delivered to the player")
 check(math.abs((saved()[1] or {}).x - 506) < 0.01, "new spot saved")
+-- 0.4.3: standing next to it, it is not delivered again
+phone(true)
+pad("RB")
+pad("DPAD_DOWN")
+pad("A") -- owned
+pad("A") -- the trailer
+pad("A") -- "Zu mir liefern"
+check(shown_part("steht nur") and shown_part("mindestens 100 m"), "0.4.3: too near: the app says how far away you must be")
+phone(false)
+seconds(3)
+local _, boat3b = only_vehicle(BOAT)
+check(boat3b ~= nil and math.abs(boat3b.x - 506) < 0.01 and #vehicles_of(BOAT) == 1, "and the trailer stays where it is")
 
 -- 11. sell it: the question defaults to no, B keeps it
 phone(true)
@@ -1647,24 +1724,24 @@ pad("RB")
 pad("DPAD_DOWN")
 pad("A") -- owned
 pad("A") -- the trailer
+pad("DPAD_DOWN") -- 0.4.0: past "Auf GPS markieren"
 pad("DPAD_DOWN")
 pad("A") -- "Verkaufen"
 check(shown("Verkaufen?") and shown("Nein, behalten"), "sell asks first")
 pad("B")
 check(shown("Zu mir liefern") and #saved() == 1, "B on the question keeps it")
 pad("DPAD_DOWN")
+pad("DPAD_DOWN")
 pad("A")
 pad("DPAD_DOWN")
-check(shown("Ja, für $2.800 verkaufen"), "the question says what selling pays back: 80 % of $3.500")
+check(shown("Ja, für $28.000 verkaufen"), "the question says what selling pays back: 80 % of $35.000")
 local cash_before_sale = W.cash
-pad("A") -- "Ja, für $2.800 verkaufen"
-check(#saved() == 1 and W.disk.pay ~= nil and W.disk.pay.credit == true and W.disk.pay.amount == 2800,
-    "selling asks the plugin for $2.800 back first, the trailer stays till it says so")
+pad("A") -- "Ja, für $28.000 verkaufen"
 seconds(1)
-check(W.cash == cash_before_sale + 2800 and W.pay_credit, "the plugin put $2.800 back onto the account")
+check(W.cash == cash_before_sale + 28000 and W.pay_credit and W.disk.pay == nil, "0.4.2: the game (the plugin) put $28.000 back onto the account")
 check(#vehicles_of(BOAT) == 0, "sold trailer leaves the world")
 check(#saved() == 0 and count(W.blips) == 0, "sold trailer leaves the save and the map")
-check(shown("Trailer kaufen") and shown("Bootsanhänger verkauft, $2.800 aufs Konto."), "back on the main page after selling")
+check(shown("Trailer kaufen") and shown("Bootsanhänger verkauft, $28.000 aufs Konto."), "back on the main page after selling")
 
 -- 12. B goes back page by page and closes the app; the phone stays out
 pad("A") -- shop
@@ -1725,6 +1802,7 @@ pad("RB")
 pad("DPAD_DOWN")
 pad("A") -- owned
 pad("A") -- the trailer
+pad("DPAD_DOWN") -- 0.4.0: past "Route dorthin"
 pad("DPAD_DOWN")
 pad("A") -- "Verkaufen"
 pad("DPAD_DOWN")
@@ -1757,7 +1835,7 @@ pad("RB")
 check(W.menu_open and W.menu_rows[1] == "Trailer kaufen" and W.menu_rows[2] == "Meine Trailer (0)",
     "list menu when nothing can be drawn")
 press(ACCEPT)
-check(W.menu_open and string.find(W.menu_rows[3] or "", "Bootsanhänger  $3.500", 1, true) ~= nil, "shop as a list")
+check(W.menu_open and string.find(W.menu_rows[3] or "", "Bootsanhänger  $35.000", 1, true) ~= nil, "shop as a list")
 press(CANCEL)
 check(not W.menu_open, "B closes the list")
 tick(2)
@@ -1766,7 +1844,6 @@ phone(false)
 
 check((W.inv_probes or 0) > 0 and (W.inv_logs or 0) > 0, "0.3.41: the inventory probe asks the game about the trailers and logs it")
 check((W.list_logs or 0) > 0, "0.3.45: the inventory list logs the items it reads")
-check((W.dumps or 0) > 0, "0.3.47: the app asks the plugin for item lists, which take no money")
 check((W.storage_regs or 0) > 0 and (W.storage_unregs or 0) > 0,
     "0.3.42: the storage action is handed to a trailer and taken off again when it goes")
 check(#W.unknown == 0, "every native the script calls is one the fakes know: " .. table.concat(W.unknown, ", "))
@@ -1881,6 +1958,7 @@ phone(false)
 seconds(3)
 local bike = vehicles_of("0xDDAEB6DEB3F0CBDA")
 local b1 = bike[1] and W.ents[bike[1]]
+local b1h = bike[1] -- its handle (0.4.1)
 check(#bike == 1 and b1 ~= nil and math.abs(b1.x - 217.5) < 0.01 and math.abs(b1.y - 200) < 0.01, "on the road")
 W.roads = {}
 
@@ -1891,6 +1969,13 @@ if b1 then
 end
 W.blip_owner_ok = false
 local blips_before = count(W.blips)
+-- the game's own blip on it as well (0.4.1: in game one went under the map with the kept trailer)
+local extra_blip = W.next_blip
+if b1h then
+    W.next_blip += 1
+    W.blips[extra_blip] = b1h
+end
+blips_before = count(W.blips)
 phone(true)
 pad("RB")
 tick(3)
@@ -1899,6 +1984,7 @@ pad("A") -- owned
 local n_owned = #saved()
 -- the nearest is first: the bike trailer at 17.5 m
 pad("A")
+pad("DPAD_DOWN") -- 0.4.0: past "Route dorthin"
 pad("DPAD_DOWN")
 pad("A") -- "Verkaufen"
 pad("DPAD_DOWN")
@@ -1908,9 +1994,17 @@ check(#saved() == n_owned - 1, "sold")
 check(count(W.blips) == blips_before, "the game keeps the blip at first")
 W.blip_owner_ok = true
 seconds(1)
-check(count(W.blips) == blips_before - 1, "and it goes on a later step")
+check(count(W.blips) == blips_before - 2, "and it goes on a later step (with the other blip on it)")
 seconds(6)
 check(b1 ~= nil and b1.hidden == true and b1.z < -100, "the kept trailer is hidden and moved under the map")
+do
+    local still = false
+    for _, on in W.blips do
+        still = still or (b1h ~= nil and on == b1h)
+    end
+    check(b1h ~= nil and not still, "0.4.1: no blip goes under the map with the kept trailer")
+    check(b1h ~= nil and W.let_go[b1h] == true, "0.4.1: and it is left to the game to clear (no pile of mission vehicles)")
+end
 pad("B")
 phone(false)
 
@@ -2205,42 +2299,39 @@ phone(true)
 pad("RB")
 tick(3)
 pad("A") -- shop
-pad("A") -- the small trailer, $1.500
-seconds(1)
-check(shown_part("Nicht genug Geld auf dem Konto") and W.disk.pay == nil and W.plugin_last > 0,
-    "too little on the account: the plugin says so, the app tells the player")
+pad("A") -- the small trailer, $15.000
+tick(2)
+check(shown_part("Nicht genug Geld auf dem Konto") and W.disk.pay == nil, "too little on the account: the app tells the player")
 check(#saved() == n0 and W.charges == 0 and W.cash == 1000, "too little on the account: nothing bought, nothing taken")
-check(W.ped_money == 0, "the ped money is back to what it was")
 pad("B")
 pad("B")
 phone(false)
 
-W.cash, W.cash_plugin = 50000, false
-buy_small()
-seconds(2)
-check(#saved() == n0, "the plugin missing: not bought while waiting")
-seconds(5)
-check(#saved() == n0 and W.cash == 50000 and W.disk.pay == nil, "the plugin missing: nothing bought, the request gone")
-check(string.find(last_hint(), "Bezahlung ging nicht durch", 1, true) ~= nil, "and the player is told so")
+-- an older VISE (no VISE::_ADD_CASH): nothing bought, and the player is told so
+W.cash, W.cash_plugin = 500000, false
+phone(true)
+pad("RB")
+tick(3)
+pad("A") -- shop
+pad("A") -- the small trailer
+tick(2)
+check(shown_part("Bezahlung ging nicht durch") and shown_part("VISE 0.5.0"), "and the player is told in the app it needs VISE 0.5.0")
+phone(false)
+seconds(1)
+check(#saved() == n0 and W.cash == 500000 and W.disk.pay == nil, "no VISE money native: nothing bought, nothing taken")
 W.cash_plugin = true
 
--- the plugin takes the money but its answer never comes: nothing delivered (and logged)
-W.plugin_mute = true
-buy_small()
-seconds(7)
-check(#saved() == n0 and W.charges == 1, "no answer: nothing delivered")
-W.plugin_mute, W.cash, W.charges = false, 50000, 0
-
--- an old answer in the ped money does not count for a new request
-W.ped_money = 40000 + 1000 + 999
 buy_small()
 seconds(1)
-check(#saved() == n0 + 1 and W.ped_money == 0, "a stale answer is ignored, the real one counts, the ped money is reset")
-W.cash, W.charges = 50000, 0
+check(#saved() == n0 + 1 and W.cash == 500000 - 15000 and W.charges == 1, "paid, bought")
+check(not shown_part("Trailer Hoes") or not shown_part("$15.000 →"), "0.4.2: no money notice of the app's own: the game shows its own")
+check((W.vise_bookings or 0) == 0, "and nothing booked through VISE")
+W.cash, W.charges = 500000, 0
 n0 = #saved()
 
--- selling pays 80 % of the price back onto the account (0.3.38); without the plugin's answer
--- the trailer is kept
+-- selling pays 80 % of the price back onto the account (0.3.38), at once through VISE (0.4.0); without
+-- the native the trailer is kept
+local sold_note = ""
 local function sell_nearest()
     phone(true)
     pad("RB")
@@ -2249,45 +2340,69 @@ local function sell_nearest()
     pad("A") -- owned
     pad("A") -- the nearest
     pad("DPAD_DOWN")
+    pad("DPAD_DOWN")
     pad("A") -- "Verkaufen"
     pad("DPAD_DOWN")
     pad("A") -- "Ja, für ... verkaufen"
+    tick(2)
+    sold_note = table.concat(W.frame, " | ")
     phone(false)
 end
 W.cash_plugin = false
 sell_nearest()
-seconds(14) -- the app waits up to 12 s for the money back
-check(#saved() == n0 and W.cash == 50000 and W.disk.pay == nil, "no answer to the refund: not sold, no money")
-check(string.find(last_hint(), "Gutschrift ging nicht durch", 1, true) ~= nil, "and the player is told so")
+seconds(1)
+check(#saved() == n0 and W.cash == 500000 and W.disk.pay == nil, "no VISE money native: not sold, no money")
+check(string.find(sold_note, "Gutschrift ging nicht durch", 1, true) ~= nil, "and the player is told so in the app")
 W.cash_plugin = true
 sell_nearest()
 seconds(1)
-local back = W.cash - 50000
+local back = W.cash - 500000
 local fair = false
 for _, e in CORE.CATALOG do
     fair = fair or back == math.floor(e.price * 0.8)
 end
 check(#saved() == n0 - 1 and back > 0 and fair and W.pay_credit, "sold: 80 % of its price back ($" .. back .. ")")
-check(string.find(last_hint(), "aufs Konto", 1, true) ~= nil, "the message says how much went to the account")
--- the account would not take it (plugin 0.3.1 answers 4): sold, the money came as cash, and the
--- message says so
-W.credit_as_cash = true
-local n_cash = #saved()
-sell_nearest()
-seconds(1)
-check(#saved() == n_cash - 1 and string.find(last_hint(), "als Bargeld", 1, true) ~= nil,
-    "answer 4: sold, the message says the money came as cash")
-W.credit_as_cash = false
-W.cash = 50000
-n0 = #saved()
-
-W.cash, W.charges = 50000, 0
+check(string.find(sold_note, "aufs Konto", 1, true) ~= nil, "the message says how much went to the account")
+W.cash, W.charges = 500000, 0
 n0 = #saved()
 
 pay_load({ charge_money = false })
 buy_small()
 seconds(1)
-check(#saved() == n0 + 1 and W.cash == 50000 and W.disk.pay == nil, "charge_money off: free, no request")
+check(#saved() == n0 + 1 and W.cash == 500000 and W.disk.pay == nil, "charge_money off: free, no request")
+
+-- 21b. (0.4.2) money booked by the game: the app asks the plugin vise-trailer-cash under "cash" in its store
+-- and waits until the account moved; without the plugin nothing is bought or sold
+pay_load()
+W.cash, W.charges, W.game_booked = 500000, 0, 0
+W.cash_seen = if type(W.disk.cash) == "table" then W.disk.cash.cash_n else nil
+n0 = #saved()
+buy_small()
+tick(3)
+check(#saved() == n0 + 1 and W.cash == 485000 and W.game_booked == 1, "0.4.2: the purchase is booked by the game (the plugin)")
+local req = W.disk.cash or {}
+check(req.cash_delta == -15000 and type(req.cash_ped) == "string" and #req.cash_ped == 32 and req.cash_n == W.cash_seen,
+    "the app asked under \"cash\" with the amount and the player's ped")
+local before_sale = W.cash
+sell_nearest()
+tick(3)
+check(#saved() == n0 and W.cash > before_sale and W.game_booked == 2, "selling: the refund is booked by the game too")
+check((W.vise_bookings or 0) == 0, "nothing booked through VISE")
+-- without the plugin
+W.fake_cash_plugin = false
+W.cash, W.charges = 500000, 0
+n0 = #saved()
+buy_small()
+tick(3)
+check(#saved() == n0 and W.cash == 500000, "without the plugin: nothing yet while the app waits for it")
+seconds(4.5)
+check(#saved() == n0 and W.cash == 500000 and (W.vise_bookings or 0) == 0, "after 4 s: nothing bought, nothing booked another way")
+check(string.find(W.hints[#W.hints] or "", "vise-trailer-cash", 1, true) ~= nil, "and the player is told the plugin is needed")
+W.fake_cash_plugin = true
+W.cash_seen = if type(W.disk.cash) == "table" then W.disk.cash.cash_n else nil
+W.cash, W.charges = 500000, 0
+pay_load({ charge_money = false })
+n0 = #saved()
 
 -- 22. (0.3.64) "Position merken" is gone from the first page
 phone(true)
@@ -2332,7 +2447,7 @@ local function other_peds(): number
 end
 W.disk.save = nil -- room below the owned limit (10)
 pay_load({ delivery_by = "pickup", courier = courier(), trader = trader_settings() })
-W.cash = 50000
+W.cash = 500000
 W.ents[PLAYER].x, W.ents[PLAYER].y = 3200, 3200 -- 100 m off
 seconds(2)
 local tr = traders()
@@ -2385,11 +2500,8 @@ tick(3)
 check(W.list_highlight == 2, "the stick down moves it one row on, the game's highlight put there once it is still")
 press(ACCEPT)
 check(W.pay_amount == price2 and price2 > 0, "the price asked for is the picked trailer's")
-check(W.pay_inv == 7, "the payment request names the inventory (for the plugin)")
-check(W.pay_ped == "504c415945522d5045442d3030303031", "the payment request names the player's ped in hex (plugin 0.2.0)")
-check(W.pay_bank == 50000, "the payment request names the account balance it saw (plugin 0.2.1)")
 seconds(1)
-check(#saved() == n1 + 1 and W.cash < 50000, "bought and paid at the trader")
+check(#saved() == n1 + 1 and W.cash < 500000, "bought and paid at the trader")
 seconds(8)
 local bought = saved()[#saved()]
 check(bought ~= nil and dist2d(bought.x, bought.y, 3300, 3200) < 20, "the trailer stands near her")
@@ -2496,10 +2608,15 @@ seconds(1)
 -- holds you still; gone after toast_seconds
 W.disk.save = nil
 W.cash_plugin = false
-pay_load({ toasts = true, toast_seconds = 6 })
+pay_load({ toasts = true, toast_seconds = 6, app_display = "list" })
 local hints0 = #W.hints
-buy_small()
-seconds(6) -- the plugin never answers: "Bezahlung ging nicht durch"
+-- in the list menu (the app not drawn) a message has to show elsewhere
+phone(true)
+pad("RB")
+tick(3)
+press(ACCEPT) -- shop
+press(ACCEPT) -- the small trailer; no VISE money native: "Bezahlung ging nicht durch"
+tick(2)
 check(shown_part("Bezahlung ging nicht durch") and #W.hints == hints0,
     "a message shows as our own small box, the game's hint box stays shut")
 seconds(7)
@@ -2618,6 +2735,90 @@ phone(false)
 W.veh_inv = false
 W.items = nil
 W.bag_obj = nil
+
+-- 25. VISE 0.5.0 (0.4.0): the phone icon opens the app, the trailers live in the story save, a GPS
+-- route, the trailers' own blip look and the game's own names
+for _, f in vm.unloads do
+    f("reload")
+end
+local boat_model = ""
+for _, e in CORE.CATALOG do
+    if e.hash == BOAT then
+        boat_model = e.model
+    end
+end
+local blips0 = count(W.blips) -- left by the scenarios before (blips the game kept)
+W.five = { gen = 1, payload = nil, launches = 0, sets = 0 }
+W.game_words = { [joaat(boat_model)] = "Boat Trailer" }
+W.disk = { save = { next_id = 5, trailers = { { id = 4, hash = BOAT, name = "Bootsanhänger", x = 3300, y = 3200, z = 0, heading = 0 } } } }
+W.settings = { splash_seconds = 0, delivery_by = "spawn" }
+W.ents[PLAYER].x, W.ents[PLAYER].y, W.ents[PLAYER].heading = 3200, 3200, 0
+local adds25 = W.app_adds
+W.phone_open = false
+vm = load_vm()
+tick(2)
+check(W.disk.moved == true and W.disk.save == nil, "0.4.0: the trailers from scripts/.data move into the story save, once")
+seconds(11)
+check(W.five.sets > 0 and string.find(W.five.payload or "", "T1;5;4,", 1, true) == 1, "and are written into it")
+seconds(2)
+check(count(W.blips) == blips0 + 1, "the moved trailer is in the world, with its blip")
+check(W.five.look and W.five.look.sprite_color == 0xEC189E and W.five.look.frame_color == 0x2C063E
+    and W.five.look.parent == 0xD5287ECC, "0.4.0: our own blip look: pink on dark violet, on the parked vehicle style")
+local own_look = false
+for id in W.blips do
+    own_look = own_look or blip_style_of[id] == 0x7A11E401
+end
+check(own_look, "the trailer's blip has it")
+
+check(W.app_adds > adds25, "0.4.1: on VISE 0.5.0 the icon goes in before the phone comes out")
+-- the icon alone opens the app: no RB prompt
+local prompts0 = W.prompts_made or 0
+phone(true)
+check(#W.frame == 0, "the phone out: the app not open by itself")
+W.five.launches = 1
+tick(3)
+check(shown("Trailer kaufen") and (W.prompts_made or 0) == prompts0, "0.4.0: choosing the icon opens the app, no prompt")
+pad("A")
+check(shown("Boat Trailer"), "0.4.0: the shop shows the game's own name")
+pad("B")
+
+-- 0.4.3: "Auf GPS markieren" on a trailer's page sets a GPS route to it, one press, nothing to switch off
+pad("DPAD_DOWN")
+pad("A") -- owned
+pad("A") -- the trailer
+pad("DPAD_DOWN")
+check(shown("Auf GPS markieren") and not shown_part("Route"), "0.4.3: the trailer page offers \"Auf GPS markieren\"")
+W.routes, W.routes_set = {}, 0
+pad("A")
+local r = W.routes[2]
+check(r ~= nil and r.colour == 0x0490DEB3 and math.abs(r.x - 3300) < 0.01, "a GPS route to the trailer, in slot 2")
+check((W.waypoints_set or 0) == 0, "and no waypoint")
+check(shown("Auf GPS markieren") and shown_part("auf dem GPS markiert"), "the row stays the same, the app says it is marked")
+pad("A")
+check(W.routes_set == 2 and W.routes[2] ~= nil, "a second press sets it again (no switching off)")
+W.held.B = true
+pad("B")
+pad("B")
+pad("B")
+W.held.B = false
+phone(false)
+W.ents[PLAYER].x = 3290
+seconds(1)
+check(W.routes[2] == nil, "arrived: the route goes by itself")
+
+-- another story save loads: its own trailers (none here), then the first one again
+W.five.gen, W.five.payload = 2, nil
+seconds(2)
+check(count(W.blips) == blips0 and W.disk.save == nil, "0.4.0: a save without trailers: none, and nothing taken over again")
+W.five.gen, W.five.payload = 3, "T1;5;4," .. BOAT .. ",3300.00,3200.00,0.00,0.000"
+seconds(2)
+check(count(W.blips) == blips0 + 1, "the save with the trailer: it is back")
+
+for _, f in vm.unloads do
+    f("reload")
+end
+check(W.five.removed == 0x7A11E401, "unloading takes our blip look away")
+W.five = nil
 
 check(#W.unknown == 0, "every native the script calls is one the fakes know: " .. table.concat(W.unknown, ", "))
 print(string.format("flow: %d passed, %d failed", passed, failed))

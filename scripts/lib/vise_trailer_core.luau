@@ -6,7 +6,7 @@
 
 local Core = {}
 
-Core.VERSION = "0.3.65"
+Core.VERSION = "0.4.3"
 Core.SAVE_VERSION = 1
 Core.MAX_OWNED = 10 -- the owned list must fit one list menu (12 rows) with room for "back"
 Core.MAX_ROWS = 12 -- the game's list menu, as list_menu_helpers allows it
@@ -32,17 +32,17 @@ export type Trailer = {
 -- Trailer models of GTA VI 1.0.2.1. Hashes are the game's 64-bit model hashes
 -- (MurmurHash3 x64 low half of the lower-case name), the same as vise-menu's catalog.
 Core.CATALOG = {
-    { model = "trailersmall", hash = "0x7D26ACDBD3BCB481", name = "Kleiner Anhänger", price = 1500 },
-    { model = "trailermotorbike", hash = "0xDDAEB6DEB3F0CBDA", name = "Motorradanhänger", price = 2500 },
-    { model = "trailerboats1", hash = "0xC6046E50D9AAB079", name = "Bootsanhänger", price = 3500 },
-    { model = "trailersmoker", hash = "0xFD51227D82ADB62F", name = "Grillanhänger", price = 4500 },
-    { model = "trailerfood", hash = "0xC7D11853C8F8DDBD", name = "Imbissanhänger", price = 6000 },
-    { model = "trailerlivestock", hash = "0x590D9A862B150F3B", name = "Viehanhänger", price = 7000 },
-    { model = "trailerbox", hash = "0x8AB3B730A31FA764", name = "Kofferauflieger", price = 8000 },
-    { model = "trailergooseneck", hash = "0x524EE43F28963650", name = "Schwanenhalsanhänger", price = 9000 },
-    { model = "trailertip", hash = "0x8FFF5E427EB5B1CE", name = "Kippauflieger", price = 9500 },
-    { model = "trailerfuel", hash = "0x4B07DB8965F39AB4", name = "Tankauflieger", price = 10000 },
-    { model = "trailercar", hash = "0x1AE7FB9402B19C09", name = "Autotransporter", price = 12000 },
+    { model = "trailersmall", hash = "0x7D26ACDBD3BCB481", name = "Kleiner Anhänger", price = 15000 },
+    { model = "trailermotorbike", hash = "0xDDAEB6DEB3F0CBDA", name = "Motorradanhänger", price = 25000 },
+    { model = "trailerboats1", hash = "0xC6046E50D9AAB079", name = "Bootsanhänger", price = 35000 },
+    { model = "trailersmoker", hash = "0xFD51227D82ADB62F", name = "Grillanhänger", price = 45000 },
+    { model = "trailerfood", hash = "0xC7D11853C8F8DDBD", name = "Imbissanhänger", price = 60000 },
+    { model = "trailerlivestock", hash = "0x590D9A862B150F3B", name = "Viehanhänger", price = 70000 },
+    { model = "trailerbox", hash = "0x8AB3B730A31FA764", name = "Kofferauflieger", price = 80000 },
+    { model = "trailergooseneck", hash = "0x524EE43F28963650", name = "Schwanenhalsanhänger", price = 90000 },
+    { model = "trailertip", hash = "0x8FFF5E427EB5B1CE", name = "Kippauflieger", price = 95000 },
+    { model = "trailerfuel", hash = "0x4B07DB8965F39AB4", name = "Tankauflieger", price = 100000 },
+    { model = "trailercar", hash = "0x1AE7FB9402B19C09", name = "Autotransporter", price = 120000 },
 } :: { CatalogEntry }
 
 -- ------------------------------------------------------------------ languages
@@ -68,7 +68,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Kaufen, liefern, verwalten", buy = "Trailer kaufen",
             models = "%d Modelle", mine = "Meine Trailer", mine_n = "Meine Trailer (%d)", close = "Schließen",
             back = "Zurück", shop_sub = "Lieferung zu dir · %d/%d belegt", owned_sub = "%d von %d, nächster zuerst",
-            deliver = "Zu mir liefern", sell = "Verkaufen", away = "%s entfernt", keep = "Nein, behalten",
+            deliver = "Zu mir liefern", sell = "Verkaufen", route = "Auf GPS markieren", gps_marked = "%s auf dem GPS markiert.", too_near = "%s steht nur %s entfernt. Für eine neue Lieferung musst du mindestens %s weg sein.", away = "%s entfernt", keep = "Nein, behalten",
             sell_yes = "Ja, %s verkaufen", sell_q = "Verkaufen?", gone = "%s #%d ist dann weg.",
             arrived = "%s ist da.", coming = "%s wird geliefert.", sold = "%s verkauft.", sell_for = "Ja, für %s verkaufen", sold_paid = "%s verkauft, %s aufs Konto.", sold_cash = "%s verkauft, %s als Bargeld (das Konto nahm es nicht).", refunding = "Geld wird gutgeschrieben …", refund_failed = "Gutschrift ging nicht durch: %s nicht verkauft.",
             failed = "Lieferung fehlgeschlagen. Details in vise.log.",
@@ -76,7 +76,7 @@ Core.LANGS = {
             none_owned = "Du hast noch keinen Trailer.", full = "Du hast schon %d Trailer. Verkaufe erst einen.",
             no_space = "Hier ist kein freier Platz. Geh auf eine freie Fläche oder an eine Straße.",
             no_cash = "Nicht genug Geld auf dem Konto, nichts gekauft.", paying = "Bezahlung läuft …",
-            pay_failed = "Bezahlung ging nicht durch, nichts gekauft. Fehlt das Plugin vise-trailer-cash?",
+            pay_failed = "Bezahlung ging nicht durch, nichts gekauft. Braucht VISE 0.5.0 und das Plugin vise-trailer-cash.",
             no_wallet = "Dein Kontostand ist gerade nicht lesbar, nichts gekauft.",
             storage = "Lager", storage_sub = "%d von %d Taschenplätzen belegt", bag_put = "Tasche lagern", bag_take = "Tasche %d nehmen", bag_take_v = "Tasche nehmen (%s)", storage_empty = "Das Lager ist leer", bag_goods = "%d Waren", no_bag = "Du trägst keine Tasche.", storage_full = "Das Lager ist voll.", hands_full = "Du trägst schon zwei Taschen.", bag_stored = "Tasche eingelagert.", bag_taken = "Tasche genommen.", bag_failed = "Das Spiel hat die Tasche nicht bewegt.", storage_far = "Geh näher an den Anhänger.", storage_none = "Dieser Anhänger hat kein Lager.",
             trader_prompt = "Trailer kaufen",
@@ -92,7 +92,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Buy, deliver, manage", buy = "Buy a trailer",
             models = "%d models", mine = "My trailers", mine_n = "My trailers (%d)", close = "Close",
             back = "Back", shop_sub = "Delivered to you · %d/%d in use", owned_sub = "%d of %d, nearest first",
-            deliver = "Deliver to me", sell = "Sell", away = "%s away", keep = "No, keep it",
+            deliver = "Deliver to me", sell = "Sell", route = "Mark on GPS", gps_marked = "%s marked on the GPS.", too_near = "%s is only %s away. To have it delivered again, be at least %s away.", away = "%s away", keep = "No, keep it",
             sell_yes = "Yes, sell %s", sell_q = "Sell?", gone = "%s #%d will be gone.",
             arrived = "%s has arrived.", coming = "%s is on its way.", sold = "%s sold.", sell_for = "Yes, sell for %s", sold_paid = "%s sold, %s to your account.", sold_cash = "%s sold, %s as cash (the account would not take it).", refunding = "Paying you back …", refund_failed = "The money did not come through: %s not sold.",
             failed = "Delivery failed. Details in vise.log.",
@@ -100,7 +100,7 @@ Core.LANGS = {
             none_owned = "You don't own a trailer yet.", full = "You already have %d trailers. Sell one first.",
             no_space = "No free space here. Move to an open area or a road.",
             no_cash = "Not enough money in your account, nothing bought.", paying = "Paying …",
-            pay_failed = "The payment did not go through, nothing bought. Is the vise-trailer-cash plugin missing?",
+            pay_failed = "The payment did not go through, nothing bought. It needs VISE 0.5.0 and the plugin vise-trailer-cash.",
             no_wallet = "Your account balance cannot be read right now, nothing bought.",
             storage = "Storage", storage_sub = "%d of %d bag spaces used", bag_put = "Stow bag", bag_take = "Take bag %d", bag_take_v = "Take stash bag (%s)", storage_empty = "The storage is empty", bag_goods = "%d goods", no_bag = "You are not carrying a bag.", storage_full = "The storage is full.", hands_full = "You already carry two bags.", bag_stored = "Bag stored.", bag_taken = "Bag taken.", bag_failed = "The game did not move the bag.", storage_far = "Go closer to the trailer.", storage_none = "This trailer has no storage.",
             trader_prompt = "Buy a trailer",
@@ -116,7 +116,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Acheter, livrer, gérer", buy = "Acheter une remorque",
             models = "%d modèles", mine = "Mes remorques", mine_n = "Mes remorques (%d)", close = "Fermer",
             back = "Retour", shop_sub = "Livrée chez vous · %d/%d utilisées",
-            owned_sub = "%d sur %d, la plus proche d'abord", deliver = "Me la livrer", sell = "Vendre",
+            owned_sub = "%d sur %d, la plus proche d'abord", deliver = "Me la livrer", sell = "Vendre", route = "Marquer sur le GPS", gps_marked = "%s marquée sur le GPS.", too_near = "%s n'est qu'à %s. Pour une nouvelle livraison, éloignez-vous d'au moins %s.",
             away = "à %s", keep = "Non, la garder", sell_yes = "Oui, vendre : %s", sell_q = "Vendre ?",
             gone = "%s #%d sera supprimée.", arrived = "Livraison arrivée : %s.", coming = "En route : %s.",
             sold = "Vendue : %s.", sell_for = "Oui, vendre pour %s", sold_paid = "Vendue : %s, %s sur le compte.", sold_cash = "Vendue : %s, %s en liquide (le compte l'a refusé).", refunding = "Remboursement en cours …", refund_failed = "Le remboursement a échoué : %s pas vendue.", failed = "Échec de la livraison. Détails dans vise.log.",
@@ -125,7 +125,7 @@ Core.LANGS = {
             full = "Vous avez déjà %d remorques. Vendez-en une d'abord.",
             no_space = "Pas de place libre ici. Allez sur un espace dégagé ou une route.",
             no_cash = "Pas assez d'argent sur le compte, rien acheté.", paying = "Paiement en cours …",
-            pay_failed = "Le paiement a échoué, rien acheté. Le plugin vise-trailer-cash manque-t-il ?",
+            pay_failed = "Le paiement a échoué, rien acheté. Il faut VISE 0.5.0 et le plugin vise-trailer-cash.",
             no_wallet = "Le solde de votre compte est illisible pour le moment, rien acheté.",
             storage = "Rangement", storage_sub = "%d sur %d places de sac occupées", bag_put = "Ranger le sac", bag_take = "Prendre le sac %d", bag_take_v = "Prendre le sac (%s)", storage_empty = "Le rangement est vide", bag_goods = "%d marchandises", no_bag = "Tu ne portes pas de sac.", storage_full = "Le rangement est plein.", hands_full = "Tu portes déjà deux sacs.", bag_stored = "Sac rangé.", bag_taken = "Sac pris.", bag_failed = "Le jeu n\x27a pas déplacé le sac.", storage_far = "Approche-toi de la remorque.", storage_none = "Cette remorque n\x27a pas de rangement.",
             trader_prompt = "Acheter une remorque",
@@ -141,7 +141,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Comprar, entregar, gestionar", buy = "Comprar remolque",
             models = "%d modelos", mine = "Mis remolques", mine_n = "Mis remolques (%d)", close = "Cerrar",
             back = "Atrás", shop_sub = "Entrega donde estés · %d/%d ocupados",
-            owned_sub = "%d de %d, el más cercano primero", deliver = "Traérmelo", sell = "Vender",
+            owned_sub = "%d de %d, el más cercano primero", deliver = "Traérmelo", sell = "Vender", route = "Marcar en el GPS", gps_marked = "%s marcado en el GPS.", too_near = "%s está a solo %s. Para pedir otra entrega, aléjate al menos %s.",
             away = "a %s", keep = "No, conservarlo", sell_yes = "Sí, vender %s", sell_q = "¿Vender?",
             gone = "Se eliminará %s #%d.", arrived = "Ha llegado: %s.", coming = "En camino: %s.",
             sold = "Vendido: %s.", sell_for = "Sí, vender por %s", sold_paid = "Vendido: %s, %s a tu cuenta.", sold_cash = "Vendido: %s, %s en efectivo (la cuenta no lo aceptó).", refunding = "Abonando el dinero …", refund_failed = "El abono no se completó: %s no vendido.", failed = "La entrega falló. Detalles en vise.log.",
@@ -149,7 +149,7 @@ Core.LANGS = {
             none_owned = "Todavía no tienes ningún remolque.", full = "Ya tienes %d remolques. Vende uno primero.",
             no_space = "No hay sitio libre aquí. Ve a una zona despejada o a una carretera.",
             no_cash = "No hay suficiente dinero en la cuenta, no se compró nada.", paying = "Pagando …",
-            pay_failed = "El pago no se completó, no se compró nada. ¿Falta el plugin vise-trailer-cash?",
+            pay_failed = "El pago no se completó, no se compró nada. Hacen falta VISE 0.5.0 y el plugin vise-trailer-cash.",
             no_wallet = "No se puede leer el saldo de tu cuenta ahora, no se compró nada.",
             storage = "Almacén", storage_sub = "%d de %d huecos para bolsas ocupados", bag_put = "Guardar bolsa", bag_take = "Coger bolsa %d", bag_take_v = "Coger bolsa (%s)", storage_empty = "El almacén está vacío", bag_goods = "%d mercancías", no_bag = "No llevas ninguna bolsa.", storage_full = "El almacén está lleno.", hands_full = "Ya llevas dos bolsas.", bag_stored = "Bolsa guardada.", bag_taken = "Bolsa cogida.", bag_failed = "El juego no movió la bolsa.", storage_far = "Acércate al remolque.", storage_none = "Este remolque no tiene almacén.",
             trader_prompt = "Comprar un remolque",
@@ -165,7 +165,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Compra, consegna, gestisci", buy = "Compra un rimorchio",
             models = "%d modelli", mine = "I miei rimorchi", mine_n = "I miei rimorchi (%d)", close = "Chiudi",
             back = "Indietro", shop_sub = "Consegna da te · %d/%d occupati",
-            owned_sub = "%d di %d, il più vicino prima", deliver = "Consegnalo a me", sell = "Vendi",
+            owned_sub = "%d di %d, il più vicino prima", deliver = "Consegnalo a me", sell = "Vendi", route = "Segna sul GPS", gps_marked = "%s segnato sul GPS.", too_near = "%s è a soli %s. Per una nuova consegna allontanati di almeno %s.",
             away = "a %s", keep = "No, tienilo", sell_yes = "Sì, vendi %s", sell_q = "Vendere?",
             gone = "%s #%d verrà rimosso.", arrived = "Arrivato: %s.", coming = "In consegna: %s.",
             sold = "Venduto: %s.", sell_for = "Sì, vendi per %s", sold_paid = "Venduto: %s, %s sul conto.", sold_cash = "Venduto: %s, %s in contanti (il conto non li ha accettati).", refunding = "Accredito in corso …", refund_failed = "L'accredito non è andato a buon fine: %s non venduto.", failed = "Consegna non riuscita. Dettagli in vise.log.",
@@ -173,7 +173,7 @@ Core.LANGS = {
             none_owned = "Non hai ancora un rimorchio.", full = "Hai già %d rimorchi. Vendine prima uno.",
             no_space = "Qui non c'è spazio libero. Spostati in un'area aperta o su una strada.",
             no_cash = "Soldi insufficienti sul conto, niente acquistato.", paying = "Pagamento in corso …",
-            pay_failed = "Il pagamento non è andato a buon fine, niente acquistato. Manca il plugin vise-trailer-cash?",
+            pay_failed = "Il pagamento non è andato a buon fine, niente acquistato. Servono VISE 0.5.0 e il plugin vise-trailer-cash.",
             no_wallet = "Il saldo del conto non è leggibile ora, niente acquistato.",
             storage = "Deposito", storage_sub = "%d di %d posti borsa occupati", bag_put = "Deposita borsa", bag_take = "Prendi borsa %d", bag_take_v = "Prendi borsa (%s)", storage_empty = "Il deposito è vuoto", bag_goods = "%d merci", no_bag = "Non porti nessuna borsa.", storage_full = "Il deposito è pieno.", hands_full = "Porti già due borse.", bag_stored = "Borsa depositata.", bag_taken = "Borsa presa.", bag_failed = "Il gioco non ha spostato la borsa.", storage_far = "Avvicinati al rimorchio.", storage_none = "Questo rimorchio non ha deposito.",
             trader_prompt = "Compra un rimorchio",
@@ -189,7 +189,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Comprar, entregar, gerenciar", buy = "Comprar reboque",
             models = "%d modelos", mine = "Meus reboques", mine_n = "Meus reboques (%d)", close = "Fechar",
             back = "Voltar", shop_sub = "Entrega até você · %d/%d em uso",
-            owned_sub = "%d de %d, o mais próximo primeiro", deliver = "Entregar para mim", sell = "Vender",
+            owned_sub = "%d de %d, o mais próximo primeiro", deliver = "Entregar para mim", sell = "Vender", route = "Marcar no GPS", gps_marked = "%s marcado no GPS.", too_near = "%s está a só %s. Para pedir outra entrega, afaste-se pelo menos %s.",
             away = "a %s", keep = "Não, manter", sell_yes = "Sim, vender %s", sell_q = "Vender?",
             gone = "%s #%d será removido.", arrived = "Chegou: %s.", coming = "A caminho: %s.",
             sold = "Vendido: %s.", sell_for = "Sim, vender por %s", sold_paid = "Vendido: %s, %s na conta.", sold_cash = "Vendido: %s, %s em dinheiro (a conta não aceitou).", refunding = "Creditando o dinheiro …", refund_failed = "O crédito não foi concluído: %s não vendido.", failed = "A entrega falhou. Detalhes em vise.log.",
@@ -197,7 +197,7 @@ Core.LANGS = {
             none_owned = "Você ainda não tem reboques.", full = "Você já tem %d reboques. Venda um primeiro.",
             no_space = "Não há espaço livre aqui. Vá para uma área aberta ou uma estrada.",
             no_cash = "Saldo insuficiente na conta, nada comprado.", paying = "Pagando …",
-            pay_failed = "O pagamento não foi concluído, nada comprado. Falta o plugin vise-trailer-cash?",
+            pay_failed = "O pagamento não foi concluído, nada comprado. São precisos o VISE 0.5.0 e o plugin vise-trailer-cash.",
             no_wallet = "Não é possível ler o saldo da conta agora, nada comprado.",
             storage = "Depósito", storage_sub = "%d de %d espaços de bolsa ocupados", bag_put = "Guardar bolsa", bag_take = "Pegar bolsa %d", bag_take_v = "Pegar bolsa (%s)", storage_empty = "O depósito está vazio", bag_goods = "%d mercadorias", no_bag = "Você não está carregando bolsa.", storage_full = "O depósito está cheio.", hands_full = "Você já carrega duas bolsas.", bag_stored = "Bolsa guardada.", bag_taken = "Bolsa pegada.", bag_failed = "O jogo não moveu a bolsa.", storage_far = "Chegue mais perto do reboque.", storage_none = "Este reboque não tem depósito.",
             trader_prompt = "Comprar um reboque",
@@ -213,7 +213,7 @@ Core.LANGS = {
             app = "Trailer Hoes", main_sub = "Kupuj, dostarczaj, zarządzaj", buy = "Kup przyczepę",
             models = "Modele: %d", mine = "Moje przyczepy", mine_n = "Moje przyczepy (%d)", close = "Zamknij",
             back = "Wstecz", shop_sub = "Dostawa do ciebie · zajęte %d/%d",
-            owned_sub = "%d z %d, najbliższe najpierw", deliver = "Dostarcz do mnie", sell = "Sprzedaj",
+            owned_sub = "%d z %d, najbliższe najpierw", deliver = "Dostarcz do mnie", sell = "Sprzedaj", route = "Zaznacz na GPS", gps_marked = "%s zaznaczono na GPS.", too_near = "%s jest tylko %s stąd. Aby zamówić ponowną dostawę, odejdź co najmniej %s.",
             away = "%s stąd", keep = "Nie, zatrzymaj", sell_yes = "Tak, sprzedaj: %s", sell_q = "Sprzedać?",
             gone = "%s #%d zniknie.", arrived = "Dostarczono: %s.", coming = "W drodze: %s.",
             sold = "Sprzedano: %s.", sell_for = "Tak, sprzedaj za %s", sold_paid = "Sprzedano: %s, %s na konto.", sold_cash = "Sprzedano: %s, %s w gotówce (konto ich nie przyjęło).", refunding = "Zwrot pieniędzy …", refund_failed = "Zwrot nie przeszedł: %s nie sprzedano.", failed = "Dostawa nie powiodła się. Szczegóły w vise.log.",
@@ -221,7 +221,7 @@ Core.LANGS = {
             none_owned = "Nie masz jeszcze przyczepy.", full = "Masz już %d przyczep. Najpierw sprzedaj jedną.",
             no_space = "Brak wolnego miejsca. Przejdź na otwarty teren lub na drogę.",
             no_cash = "Za mało pieniędzy na koncie, nic nie kupiono.", paying = "Płatność w toku …",
-            pay_failed = "Płatność nie przeszła, nic nie kupiono. Czy brakuje wtyczki vise-trailer-cash?",
+            pay_failed = "Płatność nie przeszła, nic nie kupiono. Wymaga VISE 0.5.0 i wtyczki vise-trailer-cash.",
             no_wallet = "Nie można teraz odczytać salda konta, nic nie kupiono.",
             storage = "Schowek", storage_sub = "Zajęte %d z %d miejsc na torby", bag_put = "Schowaj torbę", bag_take = "Weź torbę %d", bag_take_v = "Weź torbę (%s)", storage_empty = "Schowek jest pusty", bag_goods = "%d towarów", no_bag = "Nie niesiesz torby.", storage_full = "Schowek jest pełny.", hands_full = "Niesiesz już dwie torby.", bag_stored = "Torba schowana.", bag_taken = "Torba wzięta.", bag_failed = "Gra nie przeniosła torby.", storage_far = "Podejdź bliżej przyczepy.", storage_none = "Ta przyczepa nie ma schowka.",
             trader_prompt = "Kup przyczepę",
@@ -288,9 +288,13 @@ function Core.tr(key: string, ...: any): string
     return string.format(f, ...)
 end
 
+-- 0.4.0: the game's own name for a model, in the player's language, where the app found one
+-- (VISE::_GET_TEXT_LABEL); set by the app
+Core.GAME_NAMES = {} :: { [string]: string }
+
 -- A model's name in the current language (nil for a model not in the catalog).
 function Core.model_name(model: string): string?
-    return lang.names[model] or Core.LANGS.en.names[model]
+    return Core.GAME_NAMES[model] or lang.names[model] or Core.LANGS.en.names[model]
 end
 
 -- ------------------------------------------------------------------ small helpers
@@ -477,6 +481,35 @@ function Core.make_save(trailers: { Trailer }, next_id: number): { [string]: any
         })
     end
     return { version = Core.SAVE_VERSION, next_id = next_id, trailers = list }
+end
+
+-- 0.4.0: the trailers as one line for the player's story save (vise.gameui.save_set, at most 4096 bytes):
+-- "T1;<next id>;<id>,<model hash>,<x>,<y>,<z>,<heading>;..." Names come back from the catalog.
+function Core.encode_save(trailers: { Trailer }, next_id: number): string
+    local parts = { "T1", tostring(math.floor(next_id)) }
+    for _, t in trailers do
+        table.insert(parts, string.format("%d,%s,%.2f,%.2f,%.2f,%.3f", t.id, t.hash, t.x, t.y, t.z, t.heading))
+    end
+    return table.concat(parts, ";")
+end
+
+-- The other way: what Core.load_save takes (nil for anything else).
+function Core.decode_save(s: unknown): { [string]: any }?
+    if type(s) ~= "string" then
+        return nil
+    end
+    local parts = string.split(s, ";")
+    if parts[1] ~= "T1" then
+        return nil
+    end
+    local list = {}
+    for i = 3, #parts do
+        local f = string.split(parts[i], ",")
+        local e = Core.catalog_entry(f[2] or "")
+        table.insert(list, { id = tonumber(f[1]), hash = f[2], name = if e then e.name else "Trailer",
+            x = tonumber(f[3]), y = tonumber(f[4]), z = tonumber(f[5]), heading = tonumber(f[6]) })
+    end
+    return { version = Core.SAVE_VERSION, next_id = tonumber(parts[2]), trailers = list }
 end
 
 function Core.find_trailer(trailers: { Trailer }, id: number): (Trailer?, number?)
@@ -911,7 +944,7 @@ Core.NATIVE_HASH = {
     ["SHAPETEST::GET_SHAPE_TEST_RESULT"] = "0xAEF704E212175383",
     ["PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING"] = "0x34DBCCABDC3002B3",
     ["PATH::GET_POSITION_BY_SIDE_OF_ROAD"] = "0x737FF61BE90B904E", -- (v3, int, &out v3) -> bool
-    -- the wallet (read only; the plugin vise-trailer-cash takes the price)
+    -- the wallet (read only; up to 0.3.65)
     ["INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"] = "0x5C09919CEC2DCB5D",
     ["INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET"] = "0xF130826A5222E183",
     -- 0.3.41 test: do trailers have an inventory, as car trunks do
@@ -1129,9 +1162,12 @@ function Core.owned_page(trailers: { Trailer }, px: number, py: number): Page
     }
 end
 
+
 function Core.trailer_rows(t: Trailer, near: boolean?): { Row }
     local rows = {
         row(Core.tr("deliver"), "deliver", t.id),
+        -- 0.4.2: one press sets the game's waypoint on it (0.4.0 had a GPS route to switch on and off)
+        row(Core.tr("route"), "route", t.id),
         row(Core.tr("sell"), "sell_ask", t.id),
     }
     -- 0.3.49: the trailer's own trunk (bags), when you stand at it

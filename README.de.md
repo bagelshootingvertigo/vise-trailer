@@ -1,20 +1,20 @@
-# vise-trailer: Trailer-App fürs Handy (GTA VI 1.0.2.1, VISE 0.4.0)
+# vise-trailer: Trailer-App fürs Handy (GTA VI 1.0.2.1, VISE 0.5.0)
 
 Ein Luau-Skript für VISE: Über das Handy kaufst du Anhänger und Auflieger. Sie werden zu dir
 geliefert und bleiben dir wie eigene Fahrzeuge erhalten: Sie verschwinden nicht, und nach einem
 Neustart oder dem Laden eines Spielstands stehen sie wieder dort, wo du sie abgestellt hast.
 
-> **Version 0.3.65, im Spiel teilweise getestet.** Alles unten ist gegen den Quellcode von
-> VISE 0.4.0 gebaut und offline getestet. Was erst im Spiel geprüft werden kann, steht unter
+> **Version 0.4.0, im Spiel teilweise getestet.** Alles unten ist gegen den Quellcode von
+> VISE 0.5.0 gebaut und offline getestet. Was erst im Spiel geprüft werden kann, steht unter
 > [Im Spiel noch ungetestet](#im-spiel-noch-ungetestet).
 
 ## So funktioniert es
 
-1. Im Handy erscheint ein Icon **„Trailer Hoes“** (türkiser Anhänger, `scripts\lib\vise_trailer_icon.png`). Beim Öffnen zeigt die App wie die Apps des Spiels 1,5 s lang ihren Startbildschirm (`splash_seconds`). Er ist aus Formen und Schrift gezeichnet; das Bild `scripts\lib\vise_trailer_splash.png` (512×1024, `tools\make_splash.ps1`) nur mit `splash_picture = true`, denn mit dem Bild in 690×1206 stürzte das Spiel in 0.3.13 ab.
-2. Solange das Handy draußen ist, steht unten rechts neben den Handy-Prompts der spieleigene
-   Prompt **„RB Trailer“**. **RB** (Controller), die Taste des Prompts oder **Bild ↑** (Tastatur)
-   öffnet die App. Das Icon selbst öffnet nichts: VISE meldet nicht, dass ein Icon gewählt wurde.
-   VISEs eigene Beispiel-App und VICEHUSTLING öffnen ihre Apps aus demselben Grund genauso.
+1. Im Handy erscheint ein Icon **„Trailer Hoes“** (pinker Neon-Anhänger mit Krone auf dunklem Violett, `scripts\lib\vise_trailer_icon.png`, seit 0.4.1 aus `tools\make_icon.ps1`). Beim Öffnen zeigt die App wie die Apps des Spiels 1,5 s lang ihren Startbildschirm (`splash_seconds`). Er ist aus Formen und Schrift gezeichnet; das Bild `scripts\lib\vise_trailer_splash.png` (512×1024, `tools\make_splash.ps1`) nur mit `splash_picture = true`, denn mit dem Bild in 690×1206 stürzte das Spiel in 0.3.13 ab.
+2. **Das Icon öffnet die App** (seit 0.4.0): VISE 0.5.0 meldet, wenn das Icon gewählt wurde
+   (`vise.gameui.phone.app_poll`). Ein Prompt „RB Trailer“ erscheint dann nicht mehr. Auf einem
+   älteren VISE, das das nicht meldet, steht wie bis 0.3.65 der spieleigene Prompt **„RB Trailer“**
+   neben den Handy-Prompts; **RB**, die Taste des Prompts oder **Bild ↑** öffnen die App dort.
 3. Die App wird **in das Display des Handys selbst gezeichnet**. Die Mod legt ein eigenes
    Render-Target auf das Handy-Modell in deiner Hand, so wie VICEHUSTLING. Dann zeichnet sie die
    Seiten mit den Spiel-Sprites aus VISEs UI-Kit hinein. Das Bild bewegt sich also mit dem Handy.
@@ -38,13 +38,18 @@ Neustart oder dem Laden eines Spielstands stehen sie wieder dort, wo du sie abge
    - **Trailer kaufen**: 11 Modelle, rechts der Preis. Wohin der Trailer kommt, siehe
      [Lieferort](#lieferort).
    - **Meine Trailer**: rechts die Entfernung, der nächste zuerst. Wählst du einen, kannst du ihn
-     **zu dir liefern** lassen oder **verkaufen** (mit Rückfrage, „Nein“ ist vorgewählt).
+     **zu dir liefern** lassen (seit 0.4.3 nur, wenn er nicht schon weniger als 100 m von dir steht;
+     `redeliver_distance`), mit **Auf GPS markieren** eine GPS-Route zu ihm legen (ein Druck; sie geht von
+     selbst weg, wenn du da bist) oder ihn **verkaufen** (mit Rückfrage, „Nein“ ist vorgewählt).
    - Meldungen wie „wird geliefert“ oder „verkauft“ erscheinen unten in der App. Ist die App
      geschlossen, kommen sie als Hinweis des Spiels.
 4. Du kannst höchstens 10 eigene Trailer haben.
 5. Jeder eigene Trailer hat einen **Kartenmarker** (Blip) im Stil des Spiels für ein
-   **geparktes eigenes Fahrzeug** (`BLIP_STYLE_PERSONAL_VEHICLE`, `blip_style_hash`): ein blaues
-   Auto, Name „Geparktes Fahrzeug“. Dieser Stil hat, anders als der Wegpunkt-Stil bis 0.3.10, keinen
+   **geparktes eigenes Fahrzeug** (`BLIP_STYLE_PERSONAL_VEHICLE`, `blip_style_hash`), Name „Geparktes
+   Fahrzeug“. Seit 0.4.0 bekommt er einen eigenen Stil (`vise.gameui.map.style_add`, `blip_custom`):
+   das Auto-Symbol (`blip_sprite`) in Pink (`blip_sprite_color = 0xEC189E`) auf dunklem Violett
+   (`blip_frame_color = 0x2C063E`). Ein eigenes Bild geht nicht: VISE 0.5.0 nimmt nur Symbole des
+   Spiels und zwei Farben. Ohne VISE 0.5.0 bleibt das blaue Auto des Spiels. Dieser Stil hat, anders als der Wegpunkt-Stil bis 0.3.10, keinen
    Fokus-Ring und kein automatisches Anwählen, und das Spiel zeigt seinen **Marker in der Welt**
    selbst nur bis etwa 25 m. Die Mod lässt das so (`far_blip = "keep"`, wie in 0.3.11). Versuche mit 50 m (0.3.12: Marker weg, 0.3.13: Marker kommen und gehen) sind zurückgenommen. So steht es in der Blip-Definition des
    Spiels (`blip_data`, mit OpenRAGE gelesen, siehe `notes/blip-research.md`). Die Mod setzt den
@@ -143,15 +148,22 @@ nächsten Spielstart in der ersten Sprache.
 
 - Übersetzt: Deutsch, Englisch, Französisch, Spanisch (auch Mexiko), Italienisch, Portugiesisch,
   Polnisch.
+- Die Namen der Anhänger nimmt die App seit 0.4.0 aus dem Spiel selbst (`VISE::_GET_TEXT_LABEL`,
+  `game_names`), sobald das Spiel sie geladen hat; bis dahin und für fehlende die eigenen.
 - Russisch, Koreanisch, Japanisch und Chinesisch bekommen Englisch, weil die Schrift im UI-Kit
   dafür nicht sicher alle Zeichen hat.
 - Fest einstellen: `language = "de"` (oder `"en"`, …) in `SETTINGS`.
 
 ### Persistenz
 
-- Die eigenen Trailer werden mit Modell und letzter Position in
-  `scripts\.data\vise_trailer.json` gespeichert (VISE-Speicher des Skripts). Verschiebst oder
-  ziehst du einen Trailer, wird die neue Position spätestens nach 10 s gespeichert.
+- Seit 0.4.0 liegen die eigenen Trailer **im Spielstand** (`vise.gameui.save_get`/`save_set`, Name
+  `vise_trailer`, eine Zeile mit Modell und Position je Trailer, höchstens 4096 Bytes). Jeder Spielstand
+  hat also seine eigenen Trailer; lädst du einen anderen, nimmt die Mod die alten aus der Welt und stellt
+  die des geladenen hin. Beim ersten Start mit 0.4.0 wandern die Trailer aus
+  `scripts\.data\vise_trailer.json` einmal in den Spielstand, der gerade geladen ist.
+  Verschiebst oder ziehst du einen Trailer, wird die neue Position spätestens nach 10 s gespeichert; in
+  der Spielstand-Datei steht sie, sobald das Spiel speichert (auch beim Autosave).
+- Ohne VISE 0.5.0 bleibt es wie bis 0.3.65 bei `scripts\.data\vise_trailer.json`.
 - Im Umkreis von 200 m stehen deine Trailer in der Welt, als *Mission Entity*. Diese Objekte
   räumt das Spiel nicht von selbst weg.
 - Weiter als 350 m entfernt werden sie aus der Welt genommen; die Position bleibt gespeichert.
@@ -168,64 +180,18 @@ nächsten Spielstart in der ersten Sprache.
 
 ### Geld
 
-Seit 0.3.25 kostet ein Trailer seinen Preis in **Bargeld** (`charge_money`, Standard an). Ein
-Luau-Skript kann den Geldbeutel nur lesen, nicht verringern. Deshalb gehört das kleine Plugin
-**vise-trailer-cash** dazu (`plugin/`, gebaut mit `plugin\build.cmd`, kommt als
-`vise-trailer-cash.asi` in `bin\plugins\`):
+Ein Trailer kostet seinen Preis (`charge_money`, Standard an), abgebucht **vom Bankkonto**
+(`pay_pathset`, PATHSET_PLAYER_CURRENCY_BANK). Verkaufen bringt 80 % des Preises zurück aufs Konto
+(`Core.SELL_SHARE`); die Verkaufsfrage nennt den Betrag („Ja, für $12.000 verkaufen“).
 
-1. Die App liest dein Bargeld. Reicht es nicht, sagt sie, wie viel fehlt, und kauft nichts.
-2. Sie sucht den Lieferplatz und schreibt eine Bezahl-Anfrage `{ id, amount, inv }` unter dem
-   Schlüssel `pay` in ihren eigenen Speicher (`scripts/.data/vise_trailer.json`).
-3. Das Plugin schaut viermal pro Sekunde in diese Datei. Eine neue Anfrage (Datei jünger als 15 s,
-   jede id nur einmal) zieht es vom Bargeld ab. Dafür holt es dein Inventar über seine Nummer `inv`
-   so, wie es der Bargeld-Native des Spiels selbst tut (seit Plugin 0.1.2; 0.1.0 und 0.1.1 gingen den
-   Weg von vise-menu und fanden den Geldbeutel nicht). Dort sucht es den Eintrag `CURRENCY_CASH`, und
-   zwar wie das Spiel selbst über die Definition des Eintrags (seit 0.1.3; 0.1.2 nahm die des
-   Pathsets und stürzte bei der Suche ab, abgefangen).
-   Seit 0.1.4 mit eigener Such-Funktion, die tut, was die Bargeld-Funktion des Spiels tut; das Log
-   nennt bei einem Fehler Schritt, gesehene Einträge und Betrag. Seit 0.1.5 liegen ihre Daten dort,
-   wo das Spiel sie sucht (am Anfang des Funktionsobjekts; 0.1.1 bis 0.1.4 legten sie 16 Bytes
-   dahinter, daher die Fehlschläge). Seit 0.1.6 liest sie den Bargeld-Eintrag aus der Tabelle des
-   Inventars, wie die Mengenabfrage des Spiels (`plugin/src/cash_table.hpp`, offline getestet).
-   Seit 0.2.0 (App 0.3.30) zahlt sie wie VICEHUSTLING (sylvester, CC BY-NC 4.0): die App schickt die
-   Spielfigur mit, das Plugin sucht die Bargeld-Stapel in deren Inventar (`plugin/src/ped_cash.hpp`) und
-   lässt das Spiel selbst den Betrag abziehen, statt ihn zu überschreiben. Nachgebaut, kein Code übernommen.
-   Seit 0.2.1 (App 0.3.31) zahlt man vom Bankkonto (`pay_pathset`, PATHSET_PLAYER_BANK), nicht vom Bargeld:
-   die App prüft vorher den Kontostand und schickt ihn mit; das Plugin bucht nur von dem Stapel ab, der
-   genau diesen Betrag hält (sonst nichts).
-   Seit 0.2.2 (App 0.3.32): das Spiel nennt Skripten keinen echten Kontostand (immer $100.000), daher prüft
-   das Plugin selbst. Das Konto sind zwei Geld-Stapel im Inventar (Schlüssel 81CC2559 und 006854CF, zusammen
-   der Buckme-Stand); das Plugin bucht nur von ihnen ab und antwortet der App über das „Ped-Geld“ der
-   Spielfigur (PED::GET_PED_MONEY: 40000 + Code·1000 + Anfrage-Nr.; 1 bezahlt, 2 zu wenig, 3 fehlgeschlagen).
-   Die App setzt den Wert danach zurück und liefert erst nach „bezahlt“. Es bucht nur ab, wenn der Eintrag
-   genau den Betrag hält, den das Spiel selbst nennt.
-   Seit Plugin 0.3.0 (App 0.3.38) bringt ein Verkauf 80 % des Kaufpreises zurück (`Core.SELL_SHARE`): die
-   Verkaufsfrage nennt den Betrag („Ja, für $1.200 verkaufen“), die App bittet das Plugin um die
-   Gutschrift (`"credit": true` in der Anfrage), und der Trailer ist erst weg, wenn das Plugin sie
-   bestätigt. Das Plugin nimmt dafür die Funktion des Spiels, die Gegenstände ins Inventar legt (so legt
-   VICEHUSTLING seine Ware ab), auf dem Inventar mit dem Konto. Welchen Geld-Stapel das Spiel dafür nimmt,
-   bestimmt es selbst: Das Log nennt alle Stapel vorher und 2 s danach.
-   Seit Plugin 0.3.2 erhöht das Plugin den Betrag des Konto-Stapels, von dem auch der Kauf abbucht, direkt
-   und prüft 2 s später, ob er geblieben ist. Erst dann bekommt die App ihre Antwort. Setzt das Spiel ihn zurück,
-   gibt es das Geld als Bargeld, und die App sagt das („als Bargeld“). 0.3.1 ließ das Spiel die Buchung
-   selbst ausführen: Es nahm sie an, änderte den Stapel aber nicht, und das Geld ging verloren.
-   0.3.2 änderte den Stapel, aber die Buckme-Anzeige des Spiels blieb gleich: Sie folgt nur den Buchungen
-   des Spiels. 0.3.3 schreibt deshalb $1 mehr und lässt das Spiel diesen Dollar mit seiner normalen Abbuchung
-   wieder abziehen, damit eine echte Buchung auf dem Stapel läuft. Nimmt das Spiel den Dollar nicht, wird das
-   Schreiben rückgängig gemacht und das Geld kommt als Bargeld.
-   0.3.3 klappte, nur zeigte das Spiel „-$1“ an. 0.3.4 (App 0.3.40) bucht deshalb zuerst mit einem negativen
-   Betrag ab, damit das Spiel „+$X“ zeigt, und prüft bis zu 5 s, ob genau X dazukam. Sonst repariert es den
-   Stapel auf den alten Stand + X über den $1-Weg; fehlt der Stapel ganz, gibt es seinen alten Stand und X als
-   Bargeld. Die App wartet beim Verkauf bis zu 12 s auf die Antwort.
-   0.3.4 ging nicht: Das Spiel ignorierte die negative Abbuchung. Plugin 0.3.5 nutzt wieder den Weg aus 0.3.3
-   (Anzeige „-$1“).
-4. Die App liefert erst, wenn das Bargeld wirklich um den Preis gesunken ist. Nach 5 s ohne
-   Abbuchung (`pay_timeout`) wird nichts gekauft, und die App fragt, ob das Plugin fehlt.
+Seit 0.4.2 bucht das Spiel selbst, über das Plugin **vise-trailer-cash** (`plugin/`,
+`bin\plugins\vise-trailer-cash.asi`): Es nimmt das Geld so vom Konto bzw. legt es so drauf, wie das Spiel
+es tut, mit der Geld-Meldung und dem Ton des Spiels. Die App liest den Kontostand über
+`VISE::_ADD_CASH` (VISE 0.5.0) und wartet bis zu 4 s, bis er sich bewegt. Reicht das Konto nicht, sagt
+die App das und kauft nichts. Fehlt das Plugin oder bucht es nicht, kauft und verkauft die App nichts und
+sagt, dass sie VISE 0.5.0 und das Plugin braucht. Einen anderen Weg und eine eigene Meldung gibt es nicht.
 
-Der Geldzähler oben rechts folgt dem Geldbeutel von selbst. Ob er die Abbuchung als „-$“ animiert,
-zeigt erst der Test im Spiel. Das Plugin arbeitet nur mit GTA VI 1.0.2.1; bei anderen Versionen
-bucht es nichts ab (und die App kauft dann nichts). Mit `charge_money = false` ist alles kostenlos
-wie vorher.
+Mit `charge_money = false` ist alles kostenlos.
 
 ### Händlerin vor Ort (seit 0.3.27)
 
@@ -249,7 +215,7 @@ eine Händlerin. Einstellungen unter `SETTINGS.trader`:
   Vorher zählte das Listen-Modul von VISE nur die Tasten, nicht den Stick: Gekauft wurde eine
   andere Zeile als die markierte. `list_menu = false` zeigt stattdessen eine eigene Seite der App
   (0.3.36), während der du stillstehst.
-- Bezahlt wird wie in der App (Plugin vise-trailer-cash). Der Trailer steht danach neben ihr, ohne
+- Bezahlt wird wie in der App (vom Konto). Der Trailer steht danach neben ihr, ohne
   Pickup. Mit `lot = { x =, y =, heading = }` steht er immer auf diesem Platz.
   Seit 0.3.34 sucht sie dafür auch freie Parkplätze und Plätze 12 bis 45 m um sich, ohne die
   Sicht-Prüfung (vorher war nach dem ersten Trailer kein Platz mehr frei).
@@ -286,16 +252,17 @@ Kofferraum eines Autos geht. Das Handy bietet das Lager nicht mehr an.
 
 ## Installation
 
-Voraussetzung ist **VISE 0.4.0**. Aus `VISE-Runner-Bundle-0.4.0-windows-x64.zip` brauchst du nur
+Voraussetzung ist **VISE 0.5.0**. Aus `VISE-Runner-Bundle-0.5.0-windows-x64.zip` brauchst du nur
 diese Dateien:
 
 | Aus dem Bundle | Nach `bin\` (der Ordner mit der VISE-Runner-.exe) |
 |---|---|
 | `vise_core.dll`, `xinput1_4.dll` | ersetzen |
+| `ViceHook.dll` | neu (optional, für spätere Erweiterungen) |
 | `profiles\1.0.2.1.json`, `profiles\natives.1.0.2.1.json` | ersetzen |
-| `plugins\vise-luau.asi` | neu |
-| `scripts\lib\list_menu_helpers.luau` | neu |
-| `scripts\lib\ui_kit_draw.luau`, `ui_kit_font.luau`, `ui_kit_atlas.png` | neu (zum Zeichnen) |
+| `plugins\vise-luau.asi` | ersetzen |
+| `scripts\lib\list_menu_helpers.luau`, `ui_kit_draw.luau` | ersetzen |
+| `scripts\lib\ui_kit_font.luau`, `ui_kit_atlas.png` | neu (zum Zeichnen; in 0.5.0 unverändert) |
 
 Dazu aus diesem Projekt:
 
@@ -306,6 +273,9 @@ Dazu aus diesem Projekt:
 | `scripts\lib\vise_trailer_icon.png` | `bin\scripts\lib\` |
 | `scripts\lib\vise_trailer_splash.png` | `bin\scripts\lib\` |
 | `scripts\lib\vise_trailer_bg.png` | `bin\scripts\lib\` |
+| `plugin\build\vise-trailer-cash.asi` (`plugin\build.cmd`) | `bin\plugins\` |
+
+Von 0.3.x kommend: `bin\plugins\vise-trailer-cash.asi` durch das neue ersetzen (siehe [Update](#update)).
 
 Die Mod zeichnet mit den Sprites des Spiels und braucht dafür das VISE-Overlay nicht.
 `enable_overlay = true` in der `vise.ini` schadet nicht; das Overlay dient dann als Rückfallebene.
@@ -313,24 +283,51 @@ Die Mod zeichnet mit den Sprites des Spiels und braucht dafür das VISE-Overlay 
 Im `vise.log` sollte danach stehen:
 
 ```
-vise_trailer: 0.3.2 loaded, 0 trailers owned
+vise_trailer: 0.4.3 loaded, 0 trailers owned
+vise_trailer: story save load 0: 0 trailers
 ui_kit: drawing with game (game sprites)
 vise_trailer: phone icon added
-vise_trailer: phone prompt made
+vise_trailer: the phone reports the icon: it opens the app (no RB prompt)
 vise_trailer: the app is on the phone's display (render target …)
 ```
+
+### Update
+
+Spiel vorher schließen (laufend sind die Dateien gesperrt).
+
+1. Optional sichern: `bin\scripts\vise_trailer.luau`, wenn du dort Einstellungen geändert hast. Die
+   neue Datei überschreibt sie; trage deine Werte danach wieder oben in `SETTINGS` ein.
+2. Aus dem neuen Release-Zip den Inhalt von `bin\` über deinen VISE-`bin\`-Ordner kopieren und alles
+   ersetzen (die fünf Dateien in `scripts\` und `scripts\lib\` und `plugins\vise-trailer-cash.asi`).
+3. Spiel über VISE starten; im `vise.log` steht die neue Version (`vise_trailer: 0.4.3 loaded`).
+
+Deine Trailer bleiben: Sie stehen im Spielstand (VISE 0.5.0) bzw. in `bin\scripts\.data\vise_trailer.json`;
+den Ordner `.data` nicht löschen. Beim ersten Start ab 0.4.0 wandern Trailer aus `.data` einmal in den
+geladenen Spielstand.
+
+Von 0.3.x auf 0.4.x zusätzlich:
+
+- VISE auf **0.5.0** aktualisieren (Tabelle oben). Mit 0.4.0 läuft die App, kann aber nichts kaufen oder
+  verkaufen.
+- Das Plugin `vise-trailer-cash.asi` muss ersetzt werden: 0.3.x buchte aufs Bargeld, 0.4.x bucht wie das
+  Spiel aufs Konto.
+- Seit 0.4.3 kosten alle Trailer das Zehnfache. Verkaufen bringt 80 % des **heutigen** Preises.
+- Liegt aus einem Testbuild noch `bin\scripts\lib\vise_trailer_buckme.png` herum: löschen, es wird nicht
+  mehr gebraucht.
+
+Deinstallieren: die sechs Dateien löschen. Die kleine Trailer-Liste im Spielstand ignoriert das Spiel.
 
 ### Einstellungen
 
 Oben in `scripts\vise_trailer.luau` steht der Block `SETTINGS`. VISE lädt das Skript nach dem
 Speichern sofort neu. Einstellbar sind:
 
-- Pad-Knopf und Taste zum Öffnen (`open_pad = "RB"`, Bild ↑)
-- Prompt an/aus und sein Text
+- Pad-Knopf, Taste und Prompt zum Öffnen (`open_pad = "RB"`, Bild ↑; nur auf einem VISE vor 0.5.0)
+- `route_slot`, `route_color`, `route_done` (GPS-Route), `redeliver_distance` (ab wie vielen Metern ein ausgeparkter Trailer neu geliefert werden kann), `game_names`, `blip_custom`, `blip_sprite_color`, `blip_frame_color`
 - `app_display`: `"phone"` (ins Handy), `"screen"` (über das Handy) oder `"list"` (Listen-Menü)
 - ob das Handy bei offener App gesperrt wird
 - Handy-Icon an/aus, Preise anzeigen
-- `map_blip`, `blip_sprite`, `blip_color`, `world_marker_range`, `far_blip`, `near_modifier`, `game_marker`, `splash_seconds`, `splash_picture`, `delivery_out_of_view`, `delivery_far`, `delivery_parking`, `delivery_range`, `toasts`, `toast_seconds`, `charge_money`, `pay_timeout`, `arrival_hint`, `delivery_by`, `courier`, `trace_app_seconds`, `blip_modifiers`, `blip_unmodifiers`, `blip_style_hash`, `blip_attach`, `blip_probe`, `marker`, `marker_fade_from`, `marker_distance`
+- `map_blip`, `blip_sprite`, `blip_color`, `world_marker_range`, `far_blip`, `near_modifier`, `game_marker`, `splash_seconds`, `splash_picture`, `delivery_out_of_view`, `delivery_far`, `delivery_parking`, `delivery_range`, `toasts`, `toast_seconds`, `charge_money`, `pay_pathset`, `arrival_hint`, `delivery_by`, `courier`, `trace_app_seconds`, `blip_modifiers`, `blip_unmodifiers`, `blip_style_hash`, `blip_attach`, `blip_probe`, `marker`, `marker_fade_from`, `marker_distance`
 - die Radien 200/350 m und die Lieferabstände
 - `log_world` (Spawnen, Finden, Löschen im Log; ab Werk an) und `log_debug`
 
@@ -417,8 +414,14 @@ genommen wurde.
     - ob die Fahrerin mit Anhänger sauber bis zum Lieferort fährt (Fahr-Flags aus den Spielskripten)
     - ob das Spiel Pickup und Fahrerin nach dem Zurückgeben wirklich wegräumt
 
-    Das Log nennt jeden Schritt (`a pickup starts at …`, `hitched to the pickup`, `the driver is on
-    her way`, `unhitched …`) oder den Grund fürs Aufgeben (`delivery by pickup given up (…)`).
+. **VISE 0.5.0 (seit 0.4.0).** Offline getestet, im Spiel noch nicht; VISE nennt die Handy-Funktionen
+    selbst „nicht im Spiel geprüft“. Offen ist:
+    - ob das Icon die App öffnet (Log: `the phone reports the icon`); sonst kommt der RB-Prompt nicht
+      zurück, solange `app_poll` antwortet
+    - ob `VISE::_ADD_CASH` Kauf und Verkauf so bucht, dass die Konto-Anzeige des Spiels folgt
+    - ob die Trailer beim Laden eines anderen Spielstands richtig wechseln
+    - ob die GPS-Route in Pink erscheint und der Blip-Stil die Farben zeigt
+    - ob das Spiel die Namen der Anhänger unter ihren Modellnamen kennt (Log: `the game's own names`)
 
 ## Tests
 
@@ -426,7 +429,7 @@ genommen wurde.
 .\tests\run-tests.cmd
 ```
 
-Der erste Lauf baut Luau (Commit `3d91c9d`, derselbe wie in vise-luau 0.4.0) und einen kleinen
+Der erste Lauf baut Luau (Commit `3d91c9d`) und einen kleinen
 Test-Runner. Danach laufen zwei Tests:
 
 - `tests\core_test.luau` prüft:
@@ -445,12 +448,14 @@ Test-Runner. Danach laufen zwei Tests:
   - ein fremder Trailer gleichen Modells am Lieferort
   - Verkaufen eines Trailers, den die Mod nicht im Griff hat
   - die Rückfallebenen
+  - VISE 0.5.0: Öffnen übers Icon, Trailer im Spielstand (Umzug, Laden eines anderen Stands),
+    Route, eigener Blip-Stil, Namen aus dem Spiel, Bezahlen über `VISE::_ADD_CASH`
 
   Der Test schlägt auch fehl, wenn das Skript einen Native aufruft, den die Nachbildung nicht
   kennt.
 
 `tests\lib\list_menu_helpers.luau`, `ui_kit_draw.luau` und `ui_kit_font.luau` sind unveränderte
-Kopien aus dem VISE-0.4.0-Bundle (MIT). Sie liegen dort nur für die Tests.
+Kopien aus dem VISE-0.5.0-Bundle (MIT). Sie liegen dort nur für die Tests.
 
 ## Dateien
 
@@ -461,6 +466,7 @@ scripts\lib\vise_trailer_icon.png    Handy-Icon
 scripts\lib\vise_trailer_splash.png  Startbildschirm der App
 scripts\lib\vise_trailer_bg.png      Hintergrund der App-Seiten (Neon-Lila-Muster, abgedunkelt, 512×1024; seit 0.3.65)
 tools\make_splash.ps1                erzeugt den Startbildschirm neu
+tools\make_icon.ps1                  erzeugt das Handy-Icon neu (seit 0.4.1)
 tests\                               Offline-Tests und Runner
 third_party\luau\                    Luau-Quellen für den Test-Runner (MIT)
 ```

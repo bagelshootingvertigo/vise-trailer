@@ -1,9 +1,8 @@
 -- vise_trailer.luau: buy trailers from the phone, get them delivered, keep them like your own vehicles.
 --
--- * The phone gets a "Trailer" icon (vise.gameui.phone.app_add). VISE has no event for an icon
---   of ours being chosen, so the app opens the way VISE's own phone apps do: while the phone is
---   out, the game's own prompt "RB Trailer" sits beside the phone's prompts, and RB (pad), the
---   prompt's key or Page Up (keyboard) opens the app.
+-- * The phone gets a "Trailer Hoes" icon (vise.gameui.phone.app_add); choosing it opens the app
+--   (vise.gameui.phone.app_poll, VISE 0.5.0). On an older VISE, which does not report the icon, the
+--   game's prompt "RB Trailer" beside the phone's prompts, RB or Page Up opens it instead.
 -- * The app is drawn INTO the phone's own display: a render target of ours is put on the phone
 --   in your hand (as the game's apps do) and the page is drawn into it with the game's own
 --   sprite call and font (VISE's UI kit drawing, ui_kit_draw.luau). D-pad / arrows choose,
@@ -11,12 +10,15 @@
 --   the screen, and last of all it opens as the game's list menu.
 -- * A bought trailer is delivered 18-50 m off where there is room (the side of a road first,
 --   then open ground, a lane last); only where nothing is free that far, next to you.
--- * Owned trailers are saved in scripts/.data/vise_trailer.json with their last position. Near
+-- * Owned trailers are saved in the player's story save (vise.gameui.save_set, 0.4.0), so every
+--   save has its own; without that (older VISE) in scripts/.data/vise_trailer.json. Near
 --   you they are in the world as mission entities with a map blip and a marker above them; far
 --   away they are taken out and come back when you return, also after loading a save.
--- * Money is taken (0.3.25) through the plugin vise-trailer-cash: no native lowers the wallet.
+-- * Money is taken and paid back by the game itself through the plugin vise-trailer-cash (0.4.2: the game's
+--   own notice and sound); without the plugin nothing is bought or sold.
 --
--- Needs VISE 0.4.0 (vise-luau, the phone surface, VISE::_CREATE_VEHICLE) and scripts/lib from it
+-- Needs VISE 0.5.0 (vise-luau, the phone surface, VISE::_CREATE_VEHICLE, VISE::_ADD_CASH), the plugin
+-- vise-trailer-cash (plugins\vise-trailer-cash.asi, for money) and scripts/lib from it
 -- (list_menu_helpers.luau, ui_kit_draw.luau, ui_kit_font.luau, ui_kit_atlas.png) plus
 -- scripts/lib/vise_trailer_core.luau from this mod.
 
@@ -27,6 +29,7 @@ local Draw = require("ui_kit_draw")
 -- ------------------------------------------------------------------ settings
 
 local SETTINGS = {
+    -- only on a VISE before 0.5.0, which does not report the icon being chosen:
     open_pad = "RB", -- pad button that opens the app while the phone is out ("" = none)
     open_key = 0x21, -- keyboard key for the same (virtual key code; 0x21 = Page Up, 0 = none)
     game_prompt = true, -- show the game's prompt "RB Trailer" while the phone is out
@@ -52,6 +55,11 @@ local SETTINGS = {
     -- its colour (a colour hash: white 0x41DD2EAF, yellow 0x96085F9C, red 0x333FC632);
     -- 0 = the style's own (blue for a parked vehicle)
     blip_color = 0,
+    -- 0.4.0: an own blip style (vise.gameui.map.style_add): the sprite above on the style below, in
+    -- these colours (0xRRGGBB: the app's pink on its dark violet); false: the game's style as it is
+    blip_custom = true,
+    blip_sprite_color = 0xEC189E,
+    blip_frame_color = 0x2C063E,
     -- The blip style. BLIP_STYLE_PERSONAL_VEHICLE (0xD5287ECC) is the game's "Parked Vehicle":
     -- no focus ring, no auto focus, and the game itself shows its marker in the world only
     -- between about 3 and 25 m. BLIP_STYLE_WAYPOINT (0x85C4987B, up to 0.3.10) is the
@@ -125,7 +133,7 @@ local SETTINGS = {
     trunk_flags = 0x2, -- 0.3.57: flags of the trunk animation (0x2: at once)
     trunk_walk_through = true, -- 0.3.57: you walk through the trailer while its animation plays
     inventory_list = false, -- 0.3.45 test; off since 0.3.50
-    plugin_item_dump = false, -- 0.3.47 test: the plugin listed all item stacks; off since 0.3.48
+    plugin_item_dump = false, -- 0.3.47 test: the plugin listed all item stacks; off since 0.3.48, gone in 0.4.0
     -- a second marker drawn by the mod over each trailer (off: the game's marker is the one)
     marker = false,
     marker_distance = 25.0, -- metres: farther than this no marker
@@ -145,21 +153,30 @@ local SETTINGS = {
     delivery_far = true,
     -- 0.3.33: a free place beside parked cars (a car park, a kerb) comes before all others
     delivery_parking = true,
-    -- since 0.3.25: a trailer costs its price in cash. The plugin vise-trailer-cash (plugins
-    -- folder) takes it from the wallet; the app checks the wallet before and after and only
-    -- delivers once the money is gone. false: free, as before.
     -- messages as a small box at the top left that does not stop you (0.3.34); false: the
     -- game's hint box
     toasts = true,
     toast_seconds = 6.0,
     -- the left stick in the game's list menu: 1 when up on the stick reads positive (XInput)
     stick_up = 1,
+    -- a trailer costs its price (0.3.25), selling pays 80 % back (0.3.38); booked by the game through the
+    -- plugin vise-trailer-cash (0.4.2). false: free.
     charge_money = true,
-    -- where purchases are paid from: the bank account (PATHSET_PLAYER_BANK, 0.3.31); the wallet
-    -- (cash) would be 0x96F2DE61
+    -- where purchases are paid from: the bank account (PATHSET_PLAYER_CURRENCY_BANK, 0.3.31); the
+    -- wallet (cash) would be 0x96F2DE61, the stash 0xA1768710
     pay_pathset = 0x545AA73A,
-    pay_timeout = 5.0, -- seconds the app waits for the wallet to go down
-    sell_timeout = 12.0, -- seconds the app waits for the money back (plugin 0.3.4 looks for up to 7 s)
+    -- 0.4.2: purchases and sales are booked by the game itself through the plugin vise-trailer-cash, with the
+    -- game's own money notice and sound; without the plugin nothing is bought or sold (no other way, no
+    -- notice of the app's own)
+    -- "Mark on GPS" on a trailer's page (0.4.3: one press; 0.4.0 switched it on and off): a GPS route in this
+    -- slot (1 to 255) and colour (a HUD colour hash; 0x0490DEB3 a mission's pink); it ends within route_done metres
+    route_slot = 2,
+    route_color = 0x0490DEB3,
+    route_done = 15.0,
+    -- 0.4.3: "Deliver to me" only when the trailer is not already standing this near you (metres)
+    redeliver_distance = 100.0,
+    -- 0.4.0: trailer names as the game words them in its language (VISE::_GET_TEXT_LABEL), where it has one
+    game_names = true,
     -- since 0.3.27: a trader on site. She stands at x, y, z (ground) facing heading (radians, as
     -- the game's GET_ENTITY_HEADING gives it), appears when you come within spawn_radius and
     -- goes beyond despawn_radius. Near her (talk_radius) the game's prompt "Trailer kaufen"
@@ -256,6 +273,19 @@ local retry_at: { [number]: number } = {} -- trailer id -> clock time a failed s
 local queue: { { id: number, fresh: boolean, on_site: boolean? } } = {} -- deliveries asked for in the menu
 local job: any = nil -- the one spawn running
 local doomed: { any } = {} -- deletes to check
+-- 0.4.0, VISE 0.5.0: the story save, money, the icon, the route, the map look, the game's names
+local Five = {
+    SAVE_NAME = "vise_trailer", -- our name in the player's story saves
+    slot = nil :: string?, -- "save": story saves; "storage": scripts/.data (older VISE, not Windows)
+    gen = nil :: number?, -- the story save load whose trailers we hold
+    gps = nil :: number?, -- the trailer the route leads to
+    style = nil :: number?, -- our map blip style
+    style_tried = false,
+    polls = false, -- the phone reports our icon being chosen
+    names_lang = "",
+    names_wait = 0.0,
+    names_tries = 0,
+} :: any
 
 local clock = 0.0
 local trace_until = -1.0 -- clock time until which native calls are logged (trace_app_seconds)
@@ -406,6 +436,7 @@ local function remove_vehicle(h: string, what: string)
     end
     local model = model_of(h)
     local ox, oy, oz = coords(h)
+    Five.blips_off_entity(h, what)
     local how = delete_once(h)
     if how == "DELETE_VEHICLE" or how == "DELETE_ENTITY" then
         wlog(what .. " removed (" .. how .. ")")
@@ -435,7 +466,11 @@ local function check_doomed()
                     call("ENTITY::SET_ENTITY_COORDS", "h,v3,b,b,b,b,f32->", d.handle, x, y, -150, false, false, false, false, 0)
                 end
                 call("ENTITY::_DELETE_ENTITY_DEFERRED", "h->", d.handle)
-                log(d.what .. " could not be removed (the game keeps it): hidden and moved under the map")
+                Five.blips_off_entity(d.handle, d.what) -- 0.4.1: its blip went under the map with it
+                -- 0.4.1: no longer ours: the game clears it like any parked car it does not need (a mission
+                -- vehicle it never would, and every sale the game refused would pile up under the map)
+                call("ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED", "buf->", handle_buffer(d.handle))
+                log(d.what .. " could not be removed (the game keeps it): hidden and moved under the map, left to the game to clear")
                 table.remove(doomed, i)
             else
                 delete_once(d.handle)
@@ -504,6 +539,19 @@ end
 -- ------------------------------------------------------------------ saving
 
 local function write_save(): boolean
+    if Five.slot == "save" then
+        if Five.gen == nil then
+            return false
+        end
+        local ok, set, why = pcall(vise.gameui.save_set, Five.SAVE_NAME, Five.gen, Core.encode_save(trailers, next_id))
+        if ok and set == true then
+            dirty = false
+            save_timer = 0
+            return true
+        end
+        log_once("saveblob", "could not put the trailers into the story save (" .. tostring(if ok then why else set) .. "); will retry")
+        return false
+    end
     local ok, stored = pcall(vise.storage.set, STORE_KEY, Core.make_save(trailers, next_id))
     if ok and stored ~= false then
         dirty = false
@@ -567,9 +615,32 @@ local function sprite_hash(v: any): number
     return if type(v) == "number" then v else 0
 end
 
+-- 0.4.0: the trailers' own blip style: the sprite in our colours on the game's parked vehicle style
+Five.blip_style = function(): number
+    if not SETTINGS.blip_custom then
+        return SETTINGS.blip_style_hash
+    end
+    if not Five.style_tried then
+        Five.style_tried = true
+        local map = if type(vise.gameui) == "table" then vise.gameui.map else nil
+        if type(map) == "table" and type(map.style_add) == "function" then
+            local ok, st, why = pcall(map.style_add, "trailer", { parent = SETTINGS.blip_style_hash,
+                sprite = sprite_hash(SETTINGS.blip_sprite), sprite_color = SETTINGS.blip_sprite_color,
+                frame_color = SETTINGS.blip_frame_color })
+            if ok and type(st) == "number" and st ~= 0 then
+                Five.style = st
+                log(string.format("own blip style 0x%08X", st))
+            else
+                log("own blip style not made (" .. tostring(if ok then why else st) .. "): the game's style")
+            end
+        end
+    end
+    return Five.style or SETTINGS.blip_style_hash
+end
+
 local function blip_style(id: number)
     local sprite = sprite_hash(SETTINGS.blip_sprite)
-    if sprite ~= 0 then
+    if sprite ~= 0 and Five.style == nil then -- our own style brings the sprite and its colours (0.4.0)
         call("MAP::SET_BLIP_SPRITE", "i32,u32,b->", id, sprite, true)
     end
     for _, m in SETTINGS.blip_modifiers do
@@ -613,7 +684,7 @@ local function blip_add(t: Core.Trailer, h: string)
     if SETTINGS.blip_attach then
         -- (style, entity, 0xEA2BE367, 0, zero offset, true): how the game's scripts call it
         -- (up to 0.3.10 the mod passed 0 and false, and the game made no blip)
-        ok, id = call("MAP::BLIP_ADD_FOR_ENTITY", "u32,h,u32,i32,v3,b->i32", SETTINGS.blip_style_hash, h,
+        ok, id = call("MAP::BLIP_ADD_FOR_ENTITY", "u32,h,u32,i32,v3,b->i32", Five.blip_style(), h,
             ENTITY_BLIP, 0, 0, 0, 0, true)
         log_once("entityblip", "blip on the trailer itself: " .. tostring(ok) .. ", " .. tostring(id))
     end
@@ -624,7 +695,7 @@ local function blip_add(t: Core.Trailer, h: string)
         if x == nil then
             x, y, z = t.x, t.y, t.z
         end
-        ok, id = call("MAP::BLIP_ADD_FOR_COORDS", "u32,v3->i32", SETTINGS.blip_style_hash, x, y, z)
+        ok, id = call("MAP::BLIP_ADD_FOR_COORDS", "u32,v3->i32", Five.blip_style(), x, y, z)
         if not ok or type(id) ~= "number" or id == 0 then
             log_once("blip", "the game made no map blip for a trailer (" .. tostring(id) .. ")")
             return
@@ -672,6 +743,22 @@ function blip_remove(id: number)
     end
 end
 
+-- Every blip still on a vehicle that goes (0.4.1): a sold trailer the game kept took its blip under the map.
+Five.blips_off_entity = function(h: string, what: string)
+    local last, n = 0, 0
+    for _ = 1, 4 do
+        local ok, id = call("MAP::GET_BLIP_FROM_ENTITY", "h->i32", h)
+        if not ok or type(id) ~= "number" or id == 0 or id == last then
+            break
+        end
+        last, n = id, n + 1
+        blip_remove(id)
+    end
+    if n > 0 then
+        wlog(string.format("%s: %d blip(s) still on it, taken off", what, n))
+    end
+end
+
 local function blip_drop(tid: number)
     local b = blips[tid]
     if b then
@@ -686,6 +773,9 @@ local function retry_blips()
         local r = blips_to_remove[i]
         r.tries += 1
         if remove_blip_once(r.id) or r.tries > 40 then
+            if r.tries > 40 then
+                log(string.format("blip %d would not go (40 tries)", r.id))
+            end
             table.remove(blips_to_remove, i)
         end
     end
@@ -2922,92 +3012,84 @@ end
 
 -- ------------------------------------------------------------------ paying
 
--- Cash in the wallet (CURRENCY_CASH in PATHSET_PLAYER_CURRENCY), or nil when it can't be read;
--- also the player's inventory id, which the plugin needs to find the wallet (0.3.27).
-local wallet_inv = 0
--- the player's ped as 32 hex digits: the plugin finds the cash stacks from it (plugin 0.2.0)
-local wallet_ped = ""
+-- The balance: VISE::_ADD_CASH (VISE 0.5.0) with 0 reads the bucket in pay_pathset without booking (-1 or an
+-- error: no inventory, an older VISE). Bookings themselves go through the plugin vise-trailer-cash (0.4.2).
+Five.cash = function(delta: number): number?
+    local ok, n = call("VISE::_ADD_CASH", "u32,i64->i64", SETTINGS.pay_pathset, 0)
+    Five.cash_missing = not ok -- an error: the native is not there (a VISE before 0.5.0)
+    if ok and type(n) == "number" and n >= 0 then
+        return n
+    end
+    log_once("addcash", "VISE::_ADD_CASH answered " .. tostring(n) .. " (it needs VISE 0.5.0): the account can't be read")
+    return nil
+end
+
+-- What is on the account now, or nil when it can't be read.
 local function wallet(): number?
-    local ped = player_ped()
-    if ped == nil then
-        return nil
-    end
-    wallet_ped = if type(ped) == "string" and #ped >= 16
-        then string.format(string.rep("%02x", 16), string.byte(ped, 1, 16))
-        else ""
-    local ok, inv = call("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED", "h->i32", ped)
-    if not ok or type(inv) ~= "number" or inv == 0 or inv == -1 then
-        return nil
-    end
-    local qok, n = call("INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET", "i32,u32,u32->i64", inv,
-        0x7C407083, SETTINGS.pay_pathset)
-    if not qok or type(n) ~= "number" or not Core.is_finite(n) or n < 0 then
-        return nil
-    end
-    wallet_inv = inv
-    return n
+    return Five.cash(0)
 end
 
--- All three balances, for the log (0.3.31): which reading matches what the game shows.
-local function balances(): string
-    local out = {}
-    for _, p in { { "cash", 0x96F2DE61 }, { "bank", 0x545AA73A }, { "stash", 0xA1768710 } } do
-        local ok, n = call("INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET", "i32,u32,u32->i64", wallet_inv,
-            0x7C407083, p[2])
-        table.insert(out, p[1] .. " " .. (if ok then tostring(n) else "?"))
-    end
-    return table.concat(out, ", ")
-end
-
--- The plugin's answer (0.3.32): VISE gives a plugin no way to tell a script anything, so it writes
--- PAY_REPLY + code * 1000 + (request id % 1000) into the player's ped money (PED::GET_PED_MONEY,
--- 16 bits); code 1 paid, 2 not enough on the account, 3 failed. The app puts the old value back.
-local PAY_REPLY = 40000
-local function ped_money(ped: string?): number?
-    if ped == nil then
-        return nil
-    end
-    local ok, m = call("PED::GET_PED_MONEY", "h->i32", ped)
-    return if ok and type(m) == "number" then m else nil
-end
-local function pay_reply(m: number?, id: number): number?
-    if m == nil or m < PAY_REPLY + 1000 or m >= PAY_REPLY + 5000 or (m - PAY_REPLY) % 1000 ~= id % 1000 then
-        return nil
-    end
-    return (m - PAY_REPLY) // 1000
-end
-
--- A purchase waiting for its money: what, where, the wallet before, the request id.
+-- 0.4.2: a booking the plugin vise-trailer-cash makes through the game: { delta, before, until, done }.
+-- The app asks under "cash" in its store and watches the account; when it has not moved after 4 s nothing
+-- happened (the plugin books only requests written in the last 3 s, so it never books later).
 local paying: any = nil
-local pay_seq = (function(): number
-    local ok, v = pcall(vise.storage.get, "pay_seq")
-    return if ok and type(v) == "number" then v else 0
-end)()
--- a request left from before a reload is not ours to finish
-pcall(vise.storage.remove, "pay")
+Five.cash_n = 0
 
--- Asks the plugin for the money; the purchase finishes in pay_step once the wallet went down.
-local function start_payment(entry: Core.CatalogEntry, before: number, x: number, y: number, z: number, h: number,
-    on_site: boolean)
-    pay_seq += 1
-    pcall(vise.storage.set, "pay_seq", pay_seq)
-    local ok, stored = pcall(vise.storage.set, "pay", { id = pay_seq, amount = entry.price, inv = wallet_inv,
-        ped = wallet_ped, bank = before })
-    if not ok or stored == false then
-        log("the payment request could not be written: nothing bought")
-        hint(Core.tr("app"), Core.tr("pay_failed"))
+local function handle_hex(h: string): string
+    local parts = table.create(16)
+    for i = 1, 16 do
+        parts[i] = string.format("%02x", string.byte(h, i) or 0)
+    end
+    return table.concat(parts)
+end
+
+-- Books `delta` on the account; done(ok, balance after) within 4 s. While it waits `paying` is set.
+Five.book = function(delta: number, done: (boolean, number?) -> ())
+    local before = wallet()
+    local ped = if before ~= nil then player_ped() else nil
+    if before == nil or ped == nil then
+        done(false, before)
         return
     end
-    local ped = player_ped()
-    local m0 = ped_money(ped) or 0
-    if m0 >= PAY_REPLY and m0 < PAY_REPLY + 5000 then
-        m0 = 0 -- an answer left from before
+    if Five.cash_n == 0 then
+        local ok, old = pcall(vise.storage.get, "cash")
+        Five.cash_n = if ok and type(old) == "table" and type(old.cash_n) == "number" then old.cash_n else 0
     end
-    paying = { entry = entry, before = before, id = pay_seq, since = clock, poll = 0, x = x, y = y, z = z, h = h,
-        on_site = on_site, ped = ped, m0 = m0 }
-    log(string.format("asking for $%d for %s (request %d, account $%d, inventory %d; %s)", entry.price, entry.model,
-        pay_seq, before, wallet_inv, balances()))
-    hint(Core.tr("app"), Core.tr("paying"))
+    Five.cash_n += 1
+    local ok = pcall(vise.storage.set, "cash", { cash_n = Five.cash_n, cash_delta = delta, cash_ped = handle_hex(ped :: string) })
+    if not ok then
+        log("the booking could not be written to the store: nothing booked")
+        done(false, before)
+        return
+    end
+    paying = { delta = delta, before = before, ["until"] = clock + 4.0, done = done }
+end
+
+-- Each tick while a booking waits: done when the account moved by it, through VISE after 4 s.
+Five.paying_step = function()
+    local p = paying
+    if p == nil then
+        return
+    end
+    local now = wallet()
+    if now ~= nil and now == p.before + p.delta then
+        paying = nil
+        p.done(true, now)
+        return
+    end
+    if clock < p["until"] then
+        return
+    end
+    paying = nil
+    if now ~= p.before then
+        log(string.format("the account moved from $%s to $%s while $%d was booked: nothing more done",
+            tostring(p.before), tostring(now), p.delta))
+        p.done(false, now)
+        return
+    end
+    log(string.format("vise-trailer-cash did not book $%d within 4 s (not installed, or another game build): "
+        .. "nothing booked", p.delta))
+    p.done(false, now)
 end
 
 -- The purchase itself (paid, or free with charge_money off): saved, and on its way.
@@ -3036,7 +3118,7 @@ local function finish_buy(entry: Core.CatalogEntry, x: number, y: number, z: num
     end
 end
 
--- What selling `t` pays back (0.3.38): 80 % of its price onto the account, through the plugin.
+-- What selling `t` pays back (0.3.38): 80 % of its price onto the account.
 local function refund_for(t: Core.Trailer): number
     return if SETTINGS.charge_money then Core.sell_price(t) else 0
 end
@@ -3064,99 +3146,6 @@ local function finish_sell(t: Core.Trailer, refund: number, as_cash: boolean?)
         else
             show(Core.main_page(0))
         end
-    end
-end
-
--- Asks the plugin to put the money back onto the account; the sale finishes in pay_step once it says so.
-local function start_refund(t: Core.Trailer, refund: number)
-    pay_seq += 1
-    pcall(vise.storage.set, "pay_seq", pay_seq)
-    local ok, stored = pcall(vise.storage.set, "pay", { id = pay_seq, amount = refund, ped = wallet_ped, credit = true })
-    if not ok or stored == false then
-        log("the refund request could not be written: not sold")
-        hint(Core.tr("app"), Core.tr("refund_failed", Core.trailer_name(t)))
-        return
-    end
-    local ped = player_ped()
-    local m0 = ped_money(ped) or 0
-    if m0 >= PAY_REPLY and m0 < PAY_REPLY + 5000 then
-        m0 = 0
-    end
-    paying = { sell = t.id, amount = refund, id = pay_seq, since = clock, poll = 0, ped = ped, m0 = m0 }
-    log(string.format("asking the plugin for $%d back for #%d %s (request %d)", refund, t.id, t.name, pay_seq))
-    hint(Core.tr("app"), Core.tr("refunding"))
-end
-
--- 0.3.47 test: the plugin (0.3.6) lists every item stack of you and a vehicle in vise.log; no money,
--- no answer. Not while a payment or refund waits for its answer.
-InvProbe.send_dump = function(ped: string, veh: string?)
-    if paying ~= nil or type(ped) ~= "string" or #ped < 16 then
-        return
-    end
-    local function hex(h: string): string
-        return string.format(string.rep("%02x", 16), string.byte(h, 1, 16))
-    end
-    pay_seq += 1
-    pcall(vise.storage.set, "pay_seq", pay_seq)
-    local req: any = { id = pay_seq, amount = 1, ped = hex(ped), dump = true }
-    if veh and #veh >= 16 then
-        req.veh = hex(veh)
-    end
-    pcall(vise.storage.set, "pay", req)
-    log(string.format("inventory list: asked the plugin for all item stacks (request %d, %s)", pay_seq,
-        if req.veh then "with a vehicle" else "you only"))
-end
-
-local function pay_step(dt: number)
-    local p = paying
-    if p == nil then
-        return
-    end
-    p.poll += dt
-    if p.poll < 0.2 then
-        return
-    end
-    p.poll = 0
-    local code = pay_reply(ped_money(p.ped), p.id)
-    if code ~= nil then
-        paying = nil
-        pcall(vise.storage.remove, "pay")
-        call("PED::SET_PED_MONEY", "h,i32->", p.ped, p.m0)
-        if p.sell then
-            local t = Core.find_trailer(trailers, p.sell)
-            if (code == 1 or code == 4) and t then
-                -- 4 (plugin 0.3.1): the account would not take it, the money came as cash
-                log(string.format("the plugin put $%d back %s (request %d)", p.amount,
-                    if code == 4 then "as cash (the account would not take it)" else "onto the account", p.id))
-                finish_sell(t, p.amount, code == 4)
-            else
-                log(string.format("the plugin could not put $%d back (request %d, answer %d): not sold", p.amount, p.id, code))
-                hint(Core.tr("app"), Core.tr("refund_failed", if t then Core.trailer_name(t) else "?"))
-            end
-            return
-        end
-        if code == 1 then
-            log(string.format("paid $%d from the account (request %d)", p.entry.price, p.id))
-            finish_buy(p.entry, p.x, p.y, p.z, p.h, p.on_site)
-        elseif code == 2 then
-            log(string.format("not enough on the account for $%d (request %d): nothing bought", p.entry.price, p.id))
-            hint(Core.tr("app"), Core.tr("no_cash"))
-        else
-            log(string.format("the plugin could not take $%d (request %d): nothing bought", p.entry.price, p.id))
-            hint(Core.tr("app"), Core.tr("pay_failed"))
-        end
-    elseif clock - p.since > (if p.sell then SETTINGS.sell_timeout else SETTINGS.pay_timeout) then
-        paying = nil
-        pcall(vise.storage.remove, "pay")
-        if p.sell then
-            log(string.format("no answer from the plugin after %.0f s: #%d not sold", SETTINGS.sell_timeout, p.sell))
-            local t = Core.find_trailer(trailers, p.sell)
-            hint(Core.tr("app"), Core.tr("refund_failed", if t then Core.trailer_name(t) else "?"))
-            return
-        end
-        log(string.format("no answer from the plugin after %.0f s: nothing bought; is plugins/vise-trailer-cash.asi there?",
-            SETTINGS.pay_timeout))
-        hint(Core.tr("app"), Core.tr("pay_failed"))
     end
 end
 
@@ -3200,11 +3189,9 @@ local function act(r: Core.Row)
             cash = wallet()
             if cash == nil then
                 log("the wallet could not be read: nothing bought")
-                hint(Core.tr("app"), Core.tr("no_wallet"))
+                hint(Core.tr("app"), Core.tr(if Five.cash_missing then "pay_failed" else "no_wallet"))
                 return
             end
-            -- the game gives scripts no real balance (fixed $100,000): the plugin checks the
-            -- account itself and answers (0.3.32)
         end
         local on_site = app.trader
         local at = if on_site then SETTINGS.trader else nil
@@ -3214,10 +3201,23 @@ local function act(r: Core.Row)
             return
         end
         if cash then
-            start_payment(entry, cash, x, y, z :: number, h :: number, on_site)
-        else
-            finish_buy(entry, x, y :: number, z :: number, h :: number, on_site)
+            if cash < entry.price then
+                log(string.format("not enough on the account for $%d ($%d): nothing bought", entry.price, cash))
+                hint(Core.tr("app"), Core.tr("no_cash"))
+                return
+            end
+            Five.book(-entry.price, function(ok: boolean, left: number?)
+                if not ok then
+                    log(string.format("$%d could not be taken: nothing bought", entry.price))
+                    hint(Core.tr("app"), Core.tr("pay_failed"))
+                    return
+                end
+                log(string.format("paid $%d from the account ($%s left)", entry.price, tostring(left)))
+                finish_buy(entry, x :: number, y :: number, z :: number, h :: number, on_site)
+            end)
+            return
         end
+        finish_buy(entry, x, y :: number, z :: number, h :: number, on_site)
     elseif a == "pick" then
         local t = Core.find_trailer(trailers, r.arg :: number)
         if t then
@@ -3259,9 +3259,23 @@ local function act(r: Core.Row)
             table.insert(goods, b.value) -- 0.3.59: what each bag is worth
         end
         show(Core.storage_page(t, goods, st.spaces, #st.carried, app.mode == "list"))
+    elseif a == "route" then
+        local t = Core.find_trailer(trailers, r.arg :: number)
+        if t then
+            if Five.mark_on_gps(t) then
+                hint(Core.tr("app"), Core.tr("gps_marked", Core.trailer_name(t)))
+            end
+        end
     elseif a == "deliver" then
         local t = Core.find_trailer(trailers, r.arg :: number)
         if t == nil then
+            return
+        end
+        -- 0.4.3: not again while it already stands near you
+        local near_m = Five.out_and_near(t)
+        if near_m then
+            hint(Core.tr("app"), Core.tr("too_near", Core.trailer_name(t), Core.format_distance(near_m),
+                Core.format_distance(SETTINGS.redeliver_distance)))
             return
         end
         -- out of the way first, so the old one does not stand on the new spot
@@ -3303,12 +3317,23 @@ local function act(r: Core.Row)
             hint(Core.tr("app"), Core.tr("paying"))
             return
         end
-        if wallet() == nil or wallet_ped == "" then
-            log("the player could not be read: not sold")
+        if wallet() == nil then
+            log(string.format("the account could not be read: #%d not sold", t.id))
             hint(Core.tr("app"), Core.tr("refund_failed", Core.trailer_name(t)))
             return
         end
-        start_refund(t, refund)
+        Five.book(refund, function(ok: boolean)
+            if not ok then
+                log(string.format("$%d could not be put back: #%d not sold", refund, t.id))
+                hint(Core.tr("app"), Core.tr("refund_failed", Core.trailer_name(t)))
+                return
+            end
+            if Core.find_trailer(trailers, t.id) == nil then
+                return -- gone meanwhile
+            end
+            log(string.format("$%d back onto the account for #%d", refund, t.id))
+            finish_sell(t, refund)
+        end)
     end
 end
 
@@ -3479,9 +3504,11 @@ end
 
 local function app_step(dt: number)
     local ph = phone_api()
-    -- The icon goes in once, while the phone is open (VISE lands it at the next grid fill and
-    -- keeps it by name; asking again would only answer the same id).
-    if ph and SETTINGS.phone_icon and not app_tried and phone_is_open() then
+    -- The icon goes in once (VISE keeps it by name; asking again would only answer the same id). VISE
+    -- lands it while the phone fills its home screen: on VISE 0.5.0 (app_poll) at once, so it is there
+    -- the first time the phone comes out (0.4.1; added with the phone open it came only the second time);
+    -- before 0.5.0 with the phone open, as up to 0.3.65.
+    if ph and SETTINGS.phone_icon and not app_tried and (type(ph.app_poll) == "function" or phone_is_open()) then
         app_tried = true
         local icon: any = nil
         local okp, key_or_nil, why = pcall(vise.gameui.picture_load, "lib/vise_trailer_icon.png", "vise_trailer_icon")
@@ -3497,6 +3524,19 @@ local function app_step(dt: number)
             log("phone icon added")
         else
             log("phone icon not added: " .. tostring(if ok then err else id))
+        end
+    end
+
+    -- 0.4.0 (VISE 0.5.0): the phone reports our icon being chosen; then it alone opens the app
+    local launched = false
+    if ph and app_id and type(ph.app_poll) == "function" then
+        local okp, n = pcall(ph.app_poll, app_id)
+        if okp and type(n) == "number" then
+            if not Five.polls then
+                Five.polls = true
+                log("the phone reports the icon: it opens the app (no RB prompt)")
+            end
+            launched = n > 0 and not app.open
         end
     end
 
@@ -3549,9 +3589,9 @@ local function app_step(dt: number)
         end
     end
 
-    prompt_step(open, dt)
-    if open then
-        local pressed = prompt_pressed()
+    prompt_step(open and not Five.polls, dt)
+    if launched or (open and not Five.polls) then
+        local pressed = launched or prompt_pressed()
             or (SETTINGS.open_pad ~= "" and pad(SETTINGS.open_pad))
             or key(SETTINGS.open_key)
         if pressed then
@@ -4430,6 +4470,152 @@ function Storage.trunk.step()
     end
 end
 
+-- ------------------------------------------------------------------ VISE 0.5.0 (0.4.0)
+
+-- 0.4.3: "Mark on GPS": a GPS route to the trailer in its own slot (VISE::_START_GPS_ROUTE, VISE 0.5.0), following
+-- it while it is in the world; a second press sets it again. It ends by itself when you are there.
+Five.mark_on_gps = function(t: Core.Trailer): boolean
+    local h = live[t.id]
+    local ok, r = call("VISE::_START_GPS_ROUTE", "i32,u32,u32,v3,h->i32", SETTINGS.route_slot, SETTINGS.route_color, 0,
+        t.x, t.y, t.z, if h and exists(h) then h else Storage.ZERO16)
+    if ok and r == 1 then
+        Five.gps = t.id
+        log("route to #" .. t.id)
+        return true
+    end
+    log("no route to #" .. t.id .. " (" .. tostring(r) .. "; it needs VISE 0.5.0)")
+    return false
+end
+
+Five.gps_stop = function()
+    if Five.gps == nil then
+        return
+    end
+    Five.gps = nil
+    call("PATH::_STOP_ROUTE_IN_GPS_SLOT", "i32->", SETTINGS.route_slot)
+end
+
+-- Ends the route once you are there (or the trailer is gone).
+Five.gps_step = function()
+    if Five.gps == nil then
+        return
+    end
+    local t = Core.find_trailer(trailers, Five.gps)
+    local px, py = player_xy()
+    if t == nil or (px ~= nil and Core.dist2d(px, py :: number, t.x, t.y) < SETTINGS.route_done) then
+        Five.gps_stop()
+    end
+end
+
+-- 0.4.3: how far the trailer stands from you when it is out in the world and nearer than redeliver_distance;
+-- nil when it is not out or far enough.
+Five.out_and_near = function(t: Core.Trailer): number?
+    local h = live[t.id]
+    if h == nil or not exists(h) then
+        return nil
+    end
+    local px, py = player_xy()
+    local hx, hy = coords(h)
+    if px == nil or hx == nil then
+        return nil
+    end
+    local d = Core.dist2d(px, py :: number, hx, hy :: number)
+    return if d < SETTINGS.redeliver_distance then d else nil
+end
+
+-- The story save's trailers (vise.gameui.save_get): each load of a save brings its own list; the first
+-- look after 0.4.0 takes over trailers kept in scripts/.data from before, once.
+Five.slot_step = function()
+    local gu: any = vise.gameui
+    local get = if type(gu) == "table" then gu.save_get else nil
+    if type(get) ~= "function" then
+        Five.slot = Five.slot or "storage"
+        return
+    end
+    local ok, gen, payload, why = pcall(get, Five.SAVE_NAME)
+    if not ok or type(gen) ~= "number" then
+        if Five.slot == nil then
+            Five.slot = "storage"
+            log("story saves not available (" .. tostring(if ok then payload else gen) .. "): trailers kept in scripts/.data")
+        end
+        return
+    end
+    if gen == Five.gen then
+        return
+    end
+    Five.slot, Five.gen = "save", gen
+    local data
+    if payload ~= nil then
+        data = Core.load_save(Core.decode_save(payload))
+    elseif why == "not_read" then
+        log("the story save could not be read: trailers left as they are, not saved until the next load")
+        return
+    else
+        data = Core.load_save(nil)
+        local okm, moved = pcall(vise.storage.get, "moved")
+        local oko, raw = pcall(vise.storage.get, STORE_KEY)
+        local old = Core.load_save(if oko then raw else nil)
+        if not (okm and moved == true) and #old.trailers > 0 then
+            data = old
+            pcall(vise.storage.set, "moved", true)
+            pcall(vise.storage.remove, STORE_KEY)
+            dirty = true
+            log(#old.trailers .. " trailers from scripts/.data moved into this story save")
+        end
+    end
+    if job then
+        release_model(job.trailer.hash)
+        job = nil
+    end
+    table.clear(queue)
+    for _, t in trailers do
+        take_out(t)
+    end
+    table.clear(retry_at)
+    table.clear(trailers)
+    for _, t in data.trailers do
+        table.insert(trailers, t)
+    end
+    next_id = data.next_id
+    if app.open then
+        close_app()
+    end
+    log(string.format("story save load %d: %d trailers", gen, #trailers))
+end
+
+-- The game's own trailer names in its language: tried once per language, again a few times while it has
+-- none loaded.
+Five.names_step = function(dt: number)
+    if not SETTINGS.game_names then
+        return
+    end
+    if Five.names_lang ~= Core.language then
+        Five.names_lang, Five.names_tries, Five.names_wait = Core.language, 0, 0
+    end
+    Five.names_wait -= dt
+    if Five.names_tries >= 6 or Five.names_wait > 0 then
+        return
+    end
+    Five.names_tries += 1
+    Five.names_wait = 10
+    local out = buffer.create(256)
+    local found = 0
+    for _, e in Core.CATALOG do
+        local ok, n = call("VISE::_GET_TEXT_LABEL", "u32,buf,i32->i32", vise.joaat(e.model), out, 256)
+        if ok and type(n) == "number" and n > 0 then
+            Core.GAME_NAMES[e.model] = buffer.readstring(out, 0, n)
+            found += 1
+        else
+            Core.GAME_NAMES[e.model] = nil
+        end
+    end
+    if found > 0 then
+        Five.names_tries = 6
+    end
+    log_once("names" .. Core.language .. found, string.format("the game's own names: %d of %d trailers (%s)", found,
+        #Core.CATALOG, Core.language))
+end
+
 -- ------------------------------------------------------------------ tick
 
 vise.on_tick(function(dt: number)
@@ -4442,11 +4628,14 @@ vise.on_tick(function(dt: number)
         return
     end
 
+    Five.slot_step()
+    Five.paying_step()
+    Five.gps_step()
     language_step(dt)
     app_step(dt)
     trader_step(dt)
     Storage.trunk.step()
-    pay_step(dt)
+    Five.names_step(dt)
     step_job(dt)
     escort_step(dt)
     follow_step(dt)
@@ -4478,6 +4667,10 @@ vise.on_unload(function(reason: string)
         end
         for _, b in probe_blips do
             blip_remove(b)
+        end
+        Five.gps_stop()
+        if Five.style then
+            pcall(vise.gameui.map.style_remove, Five.style)
         end
         if app_id then
             pcall(vise.gameui.phone.app_remove, app_id)

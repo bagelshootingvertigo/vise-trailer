@@ -3,32 +3,42 @@
 [Deutsch](README.de.md) · **English**
 
 A phone app for GTA VI (1.0.2.1) as a **VISE** script. Buy trailers on your phone, have them delivered,
-and keep them like your own cars: they stay where you park them, also after a restart or loading a save.
+and keep them like your own cars: they stay where you park them, also after a restart. Each story save keeps
+its own trailers.
 Store your stash bags in them, like in a car's trunk.
 
-- **Phone app "Trailer Hoes"**: open it with **RB** while the phone is out (keyboard: **Page Up**).
+- **Phone app "Trailer Hoes"**: choose its icon on the phone. (On a VISE before 0.5.0: **RB** while the
+  phone is out, keyboard **Page Up**.)
   It is drawn into the phone's own display, in the look of its start screen.
 - **Buy trailers**: 11 models, from the small trailer to the car carrier. They are delivered to you.
-- **My trailers**: see where they are, have one brought to you, or sell it back.
+- **My trailers**: see where they are, have one brought to you, mark it on the GPS (a route to it, gone once you are there), or sell it back.
+  A trailer already standing within 100 m of you is not delivered again (`redeliver_distance`).
+- **Map icon**: your trailers show on the map as a pink car on dark violet.
 - **Trailer storage**: stand behind your trailer and press **X**:
   - with a stash bag on your back and the trailer empty: **Stow bag**, at once, with the game's own trunk animation
   - otherwise **Storage 1/4** opens the list: take a bag (with its value) or stow yours; **B** goes back
   - how many bags each trailer holds is set per model (some hold none), see [Settings](#settings)
 - **Trader**: a trailer dealer on the map who sells the same models in person.
-- **Languages**: English, German, French, Spanish, Italian, Portuguese, Polish (follows the game).
+- **Languages**: English, German, French, Spanish, Italian, Portuguese, Polish (follows the game). Trailer
+  names come from the game itself where it has them.
 
-Buying and selling uses your in-game money, through the small plugin `vise-trailer-cash.asi`.
+Buying and selling uses the money on your bank account (selling pays back 80 %).
 
 ## Requirements
 
 - GTA VI **1.0.2.1**
-- [VISE](https://github.com/letilav0/VISE) **0.4.0** with its Luau runtime (`plugins\vise-luau.asi`) and its
+- [VISE](https://github.com/letilav0/VISE) **0.5.0** with its Luau runtime (`plugins\vise-luau.asi`) and its
   UI kit (`scripts\lib\list_menu_helpers.luau`, `ui_kit_draw.luau`, `ui_kit_font.luau`, `ui_kit_atlas.png`),
-  all part of `VISE-Runner-Bundle-0.4.0-windows-x64.zip`
+  all part of `VISE-Runner-Bundle-0.5.0-windows-x64.zip`. Money, story saves and opening by the
+  icon need 0.5.0; on 0.4.0 the app runs but cannot charge or pay back.
+- For money: the plugin `plugins\vise-trailer-cash.asi` from the release zip. It books purchases
+  and sales the way the game does, with the game's own money notice. Without it nothing is bought or sold.
 
 ## Install
 
-1. Install VISE 0.4.0 as its own instructions say. You now have a `bin\` folder with the runner `.exe`,
+The game must be closed: while it runs, the files are locked.
+
+1. Install VISE 0.5.0 as its own instructions say. You now have a `bin\` folder with the runner `.exe`,
    `scripts\` and `plugins\`.
 2. From the release zip `vise-trailer-<version>.zip`, copy the contents of its `bin\` folder into your VISE
    `bin\` folder:
@@ -45,16 +55,36 @@ Buying and selling uses your in-game money, through the small plugin `vise-trail
 3. Start the game through VISE. `vise.log` (next to the runner) should show:
 
    ```
-   vise_trailer: 0.3.65 loaded, 0 trailers owned
-   vise-trailer-cash: loaded 0.3.6, …
+   vise_trailer: 0.4.3 loaded, 0 trailers owned
+   vise_trailer: story save load 0: 0 trailers
    ```
 
-4. Take out your phone: the app icon "Trailer Hoes" is there, and **RB** opens the app.
+4. Take out your phone: the app icon "Trailer Hoes" is there and opens the app.
 
-Updating: copy the new files over the old ones. Your trailers are kept in `bin\scripts\.data\vise_trailer.json`;
-leave that file in place. Script changes load while the game runs; a new `.asi` needs a game restart.
+## Update
 
-Uninstalling: delete the files above (and `scripts\.data\vise_trailer.json` to forget your trailers).
+Close the game first.
+
+1. If you changed settings at the top of `bin\scripts\vise_trailer.luau`, note them down: the new file
+   replaces them, and you put your values back in `SETTINGS` afterwards.
+2. From the new release zip, copy the contents of its `bin\` folder over your VISE `bin\` folder and replace
+   every file (the five files in `scripts\` and `scripts\lib\`, and `plugins\vise-trailer-cash.asi`).
+3. Start the game through VISE. `vise.log` shows the new version (`vise_trailer: 0.4.3 loaded`).
+
+Your trailers are kept: they live in your story saves (VISE 0.5.0) or in `bin\scripts\.data\vise_trailer.json`.
+Do not delete the `.data` folder. The first start of 0.4.0 or later moves trailers from `.data` into the save
+that is loaded, once.
+
+Coming from 0.3.x, also:
+
+- Update VISE to **0.5.0**. On 0.4.0 the app runs but cannot buy or sell.
+- Replace `plugins\vise-trailer-cash.asi`: 0.3.x booked on your cash, 0.4.x books on your bank account the
+  way the game does.
+- Since 0.4.3 every trailer costs ten times as much. Selling pays back 80 % of today's price.
+
+## Uninstall
+
+Delete the six files above. The game ignores the small trailer list left in your saves.
 
 ## Settings
 
@@ -68,6 +98,9 @@ reloads the script while the game runs. A few you may want:
 | `charge_money` | `false` makes trailers free. |
 | `show_prices` | Prices in the shop list. |
 | `marker`, `map_blip` | The marker over your trailers and their map icons. |
+| `blip_custom`, `blip_sprite_color`, `blip_frame_color` | The map icon's own colours (`0xRRGGBB`); `blip_custom = false` keeps the game's blue car. |
+| `route_color`, `route_done` | The GPS route's colour, and how near (metres) counts as arrived. |
+| `redeliver_distance` | How far (metres) a trailer out in the world must be from you to be delivered again. |
 
 The German README ([README.de.md](README.de.md)) describes every setting and how each part works.
 
@@ -75,7 +108,8 @@ The German README ([README.de.md](README.de.md)) describes every setting and how
 
 - The app is plain Luau: `scripts\` is what you install.
 - Offline tests: `tests\run-tests.cmd` (builds Luau from `third_party\luau` with the Visual Studio 2022 C++ tools).
-- The plugin: `plugin\build.cmd` (Visual Studio 2022, x64), output `plugin\build\vise-trailer-cash.asi`.
+- `plugin\` holds the cash plugin `vise-trailer-cash` (0.4.x, C++): `plugin\build.cmd` builds it with the Visual
+  Studio 2022 C++ tools.
 
 ## License
 
