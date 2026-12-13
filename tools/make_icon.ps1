@@ -1,6 +1,6 @@
-# The phone icon (scripts\lib\vise_trailer_icon.png, 256x256) in the app's look (0.4.1): a dark violet
+# The phone icon (packages\vise_trailer\assets\icon.png, 256x256) in the app's look (0.4.1): a dark violet
 # disc with a neon pink ring, the trailer in pink neon and a small crown above it.
-# Run: powershell -ExecutionPolicy Bypass -File tools\make_icon.ps1 scripts\lib\vise_trailer_icon.png
+# Run: powershell -ExecutionPolicy Bypass -File tools\make_icon.ps1 packages\vise_trailer\assets\icon.png
 param($out, $size = 256)
 Add-Type -AssemblyName System.Drawing
 $bmp = New-Object System.Drawing.Bitmap $size, $size, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)

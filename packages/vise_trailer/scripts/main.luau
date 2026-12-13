@@ -1,4 +1,5 @@
--- vise_trailer.luau: buy trailers from the phone, get them delivered, keep them like your own vehicles.
+-- main.luau (packages/vise_trailer): buy trailers from the phone, get them delivered, keep them
+-- like your own vehicles.
 --
 -- * The phone gets a "Trailer Hoes" icon (vise.gameui.phone.app_add); choosing it opens the app
 --   (vise.gameui.phone.app_poll, VISE 0.5.0). On an older VISE, which does not report the icon, the
@@ -18,11 +19,11 @@
 --   own notice and sound); without the plugin nothing is bought or sold.
 --
 -- Needs VISE 0.5.0 (vise-luau, the phone surface, VISE::_CREATE_VEHICLE, vise.events), the plugin
--- vise-trailer-cash 0.5.0 (plugins\vise-trailer-cash.asi, for money) and scripts/lib from it
--- (list_menu_helpers.luau, ui_kit_draw.luau, ui_kit_font.luau, ui_kit_atlas.png) plus
--- scripts/lib/vise_trailer_core.luau from this mod.
+-- vise-trailer-cash 0.5.0 (packages/vise_trailer/plugins/vise-trailer-cash.asi, for money) and
+-- VISE's shared scripts/lib (list_menu_helpers.luau, ui_kit_draw.luau, ui_kit_font.luau,
+-- ui_kit_atlas.png) plus scripts/lib/core.luau from this package.
 
-local Core = require("vise_trailer_core")
+local Core = require("@/core")
 local ListMenu = require("list_menu_helpers")
 local Draw = require("ui_kit_draw")
 
@@ -44,7 +45,7 @@ local SETTINGS = {
     -- with its own font (Roboto)
     game_font = false,
     splash_seconds = 1.5, -- the app's start screen, drawn; 0 = none
-    splash_picture = true, -- the start screen as the picture scripts\lib\vise_trailer_splash.png (512 x 1024; on again since 0.3.26)
+    splash_picture = true, -- the start screen as the picture @/assets/splash.png (512 x 1024; on again since 0.3.26)
     block_controls = true, -- while the app is open, the phone underneath ignores the buttons
     phone_icon = true, -- put a "Trailer" icon in the phone's home grid
     show_prices = true, -- prices in the shop list
@@ -3556,7 +3557,7 @@ local function app_step(dt: number)
     if ph and SETTINGS.phone_icon and not app_tried and (type(ph.app_poll) == "function" or phone_is_open()) then
         app_tried = true
         local icon: any = nil
-        local okp, key_or_nil, why = pcall(vise.gameui.picture_load, "lib/vise_trailer_icon.png", "vise_trailer_icon")
+        local okp, key_or_nil, why = pcall(vise.gameui.picture_load, "@/assets/icon.png", "vise_trailer_icon")
         if okp and type(key_or_nil) == "string" then
             icon = key_or_nil
         else
@@ -3963,7 +3964,7 @@ local NAV = { shop = true, owned = true, pick = true, sell_ask = true }
 
 -- The start screen. Drawn from shapes and text (what the app's pages use too): a teal trailer
 -- outline, "TRAILER" in white and "Hoes" in pink on a dark violet ground. splash_picture draws
--- scripts\lib\vise_trailer_splash.png (512 x 1024) instead: off from 0.3.14 to 0.3.25 for a crash in
+-- @/assets/splash.png (512 x 1024) instead: off from 0.3.14 to 0.3.25 for a crash in
 -- 0.3.13, which later turned out to be VISE's font atlas (fixed in 0.3.19); the drawn screen stays
 -- as the fallback when the picture does not load.
 local PINK = { 255, 79, 163, 1 }
@@ -3973,7 +3974,7 @@ local function draw_splash(X: number, Y: number, W: number, H: number, s: number
         vise.log("vise_trailer trace: start screen")
     end
     if SETTINGS.splash_picture then
-        local pic = Draw.picture("lib/vise_trailer_splash.png", "vise_trailer_splash")
+        local pic = Draw.picture("@/assets/splash.png", "vise_trailer_splash")
         if pic then
             Draw.image(pic, X, Y, W, H)
             if test_text then
@@ -4019,7 +4020,7 @@ local function draw_page(X: number, Y: number, W: number, H: number)
         return
     end
     -- 0.3.65: the neon violet pattern (palms, trailers, crowns), darkened in the picture itself
-    local pic = if SETTINGS.splash_picture then Draw.picture("lib/vise_trailer_bg.png", "vise_trailer_bg") else nil
+    local pic = if SETTINGS.splash_picture then Draw.picture("@/assets/bg.png", "vise_trailer_bg") else nil
     if pic then
         Draw.image(pic, X, Y, W, H)
     else

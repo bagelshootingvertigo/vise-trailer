@@ -1,11 +1,14 @@
 // luau_runner.exe: runs one Luau test file offline, without the game.
 //
-//   luau_runner.exe <test.luau> <lib dir> [<lib dir> ...]
+//   luau_runner.exe <test.luau> [--package <package dir>] [<lib dir> ...]
 //
 // Gives the script the standard Luau libraries, print, and a require(name) that loads
-// <lib dir>\<name>.luau (first match wins, each module once), like vise-luau's scripts/lib
-// loader. Also gives __load_script(path, env) so a test can run the game script itself
+// <lib dir>/<name>.luau (first match wins, each module once), like vise-luau's shared
+// scripts/lib loader. require("@/name") loads <package dir>/scripts/lib/<name>.luau, like a
+// VISE package. Also gives __load_script(path, env) so a test can run the game script itself
 // against a fake `vise` table. Exit code 0 when the script ran to the end, 1 on any error.
+//
+// Both '/' and '\' separate path components, so the same test paths work on Windows and Linux.
 
 #include "lua.h"
 #include "lualib.h"
@@ -21,6 +24,16 @@
 namespace {
 
 std::vector<std::string> g_lib_dirs;
+std::string g_package_dir;
+
+// '/' works on both platforms; the tests write Windows-style paths.
+std::string path_part(std::string p)
+{
+    for (char& c : p)
+        if (c == '\\')
+            c = '/';
+    return p;
+}
 
 bool read_file(const std::string& path, std::string& out)
 {
@@ -54,11 +67,19 @@ int lua_require(lua_State* L)
 
     std::string source;
     std::string path;
-    for (const auto& dir : g_lib_dirs) {
-        path = dir + "\\" + name + ".luau";
-        if (read_file(path, source))
-            break;
-        path.clear();
+    if (std::string(name).rfind("@/", 0) == 0) {
+        if (g_package_dir.empty())
+            luaL_error(L, "require: no package dir for '%s' (pass --package)", name);
+        path = path_part(g_package_dir) + "/scripts/lib/" + (name + 2) + ".luau";
+        if (!read_file(path, source))
+            path.clear();
+    } else {
+        for (const auto& dir : g_lib_dirs) {
+            path = path_part(dir) + "/" + name + ".luau";
+            if (read_file(path, source))
+                break;
+            path.clear();
+        }
     }
     if (path.empty())
         luaL_error(L, "require: module '%s' not found", name);
@@ -81,7 +102,7 @@ int lua_load_script(lua_State* L)
     const char* path = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TTABLE);
     std::string source;
-    if (!read_file(path, source))
+    if (!read_file(path_part(path), source))
         luaL_error(L, "__load_script: cannot read '%s'", path);
     if (!load_chunk(L, source, path))
         lua_error(L);
@@ -95,11 +116,15 @@ int lua_load_script(lua_State* L)
 int main(int argc, char** argv)
 {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: luau_runner <test.luau> [lib dir ...]\n");
+        std::fprintf(stderr, "usage: luau_runner <test.luau> [--package <dir>] [lib dir ...]\n");
         return 2;
     }
-    for (int i = 2; i < argc; ++i)
-        g_lib_dirs.emplace_back(argv[i]);
+    for (int i = 2; i < argc; ++i) {
+        if (std::string(argv[i]) == "--package" && i + 1 < argc)
+            g_package_dir = argv[++i];
+        else
+            g_lib_dirs.emplace_back(argv[i]);
+    }
 
     lua_State* L = luaL_newstate();
     luaL_openlibs(L);
@@ -109,7 +134,7 @@ int main(int argc, char** argv)
     lua_setglobal(L, "__load_script");
 
     std::string source;
-    if (!read_file(argv[1], source)) {
+    if (!read_file(path_part(argv[1]), source)) {
         std::fprintf(stderr, "cannot read %s\n", argv[1]);
         return 1;
     }

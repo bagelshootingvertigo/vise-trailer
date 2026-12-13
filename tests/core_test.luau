@@ -1,5 +1,5 @@
--- Offline tests for scripts/lib/vise_trailer_core.luau.
-local Core = require("vise_trailer_core")
+-- Offline tests for packages/vise_trailer/scripts/lib/core.luau.
+local Core = require("@/core")
 Core.set_language("de") -- the page texts below are checked in German
 
 local passed, failed = 0, 0

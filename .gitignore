@@ -6,3 +6,4 @@ r.log
 *.lib
 scripts/.data/
 dist/
+packages/vise_trailer/plugins/*.asi

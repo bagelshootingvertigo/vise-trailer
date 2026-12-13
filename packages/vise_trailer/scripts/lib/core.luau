@@ -1,8 +1,8 @@
 --!strict
--- vise_trailer_core: the parts of the trailer mod that need no game.
+-- core: the parts of the trailer mod that need no game.
 -- Catalog, the saved list of owned trailers, where a delivery goes, which trailers to bring
--- into the world or take out of it, and the rows of the menus. vise_trailer.luau does the
--- game side; tests/core_test.luau tests this file offline.
+-- into the world or take out of it, and the rows of the menus. main.luau does the game side;
+-- tests/core_test.luau tests this file offline.
 
 local Core = {}
 

@@ -10,7 +10,7 @@ Neustart oder dem Laden eines Spielstands stehen sie wieder dort, wo du sie abge
 
 ## So funktioniert es
 
-1. Im Handy erscheint ein Icon **„Trailer Hoes“** (pinker Neon-Anhänger mit Krone auf dunklem Violett, `scripts\lib\vise_trailer_icon.png`, seit 0.4.1 aus `tools\make_icon.ps1`). Beim Öffnen zeigt die App wie die Apps des Spiels 1,5 s lang ihren Startbildschirm (`splash_seconds`). Er ist aus Formen und Schrift gezeichnet; das Bild `scripts\lib\vise_trailer_splash.png` (512×1024, `tools\make_splash.ps1`) nur mit `splash_picture = true`, denn mit dem Bild in 690×1206 stürzte das Spiel in 0.3.13 ab.
+1. Im Handy erscheint ein Icon **„Trailer Hoes“** (pinker Neon-Anhänger mit Krone auf dunklem Violett, `packages\vise_trailer\assets\icon.png`, seit 0.4.1 aus `tools\make_icon.ps1`). Beim Öffnen zeigt die App wie die Apps des Spiels 1,5 s lang ihren Startbildschirm (`splash_seconds`). Er ist aus Formen und Schrift gezeichnet; das Bild `packages\vise_trailer\assets\splash.png` (512×1024, `tools\make_splash.ps1`) nur mit `splash_picture = true`, denn mit dem Bild in 690×1206 stürzte das Spiel in 0.3.13 ab.
 2. **Das Icon öffnet die App** (seit 0.4.0): VISE 0.5.0 meldet, wenn das Icon gewählt wurde
    (`vise.gameui.phone.app_poll`). Ein Prompt „RB Trailer“ erscheint dann nicht mehr. Auf einem
    älteren VISE, das das nicht meldet, steht wie bis 0.3.65 der spieleigene Prompt **„RB Trailer“**
@@ -185,7 +185,7 @@ Ein Trailer kostet seinen Preis (`charge_money`, Standard an), abgebucht **vom B
 (`Core.SELL_SHARE`); die Verkaufsfrage nennt den Betrag („Ja, für $12.000 verkaufen“).
 
 Seit 0.4.2 bucht das Spiel selbst, über das Plugin **vise-trailer-cash** (`plugin/`,
-`bin\plugins\vise-trailer-cash.asi`): Es nimmt das Geld so vom Konto bzw. legt es so drauf, wie das Spiel
+`packages\vise_trailer\plugins\vise-trailer-cash.asi`): Es nimmt das Geld so vom Konto bzw. legt es so drauf, wie das Spiel
 es tut, mit der Geld-Meldung und dem Ton des Spiels. Seit 0.4.4 (Plugin 0.5.0) sprechen App und Plugin über den
 Event-Bus von VISE 0.5.0 (`vise.events`); das Plugin nennt den Stand des **ganzen** Kontos (beide Geld-Stapel
 des Spiels) und meldet jede Buchung zurück, die App wartet bis zu 4 s darauf. Bis 0.4.3 las die App nur einen der
@@ -238,7 +238,7 @@ deshalb Modell, Position und Ausrichtung, die Farbe nicht.
 
 ### Lager im Anhänger (seit 0.3.49, am Heck seit 0.3.50)
 
-Wie viele Taschen ein Anhänger fasst, steht in `SETTINGS.storage_spaces` oben in `scripts\vise_trailer.luau`
+Wie viele Taschen ein Anhänger fasst, steht in `SETTINGS.storage_spaces` oben in `packages\vise_trailer\scripts\main.luau`
 (0 = kein Lager; seit 0.3.63). Das Spiel gibt jedem Anhänger 4; mehr als 4 ist ungetestet.
 
 Das Spiel gibt einem Anhänger einen Kofferraum wie einem Auto (beim kleinen Anhänger 4 Taschenplätze), bietet
@@ -273,14 +273,15 @@ Dazu aus diesem Projekt:
 
 | Datei | Nach |
 |---|---|
-| `scripts\vise_trailer.luau` | `bin\scripts\` |
-| `scripts\lib\vise_trailer_core.luau` | `bin\scripts\lib\` |
-| `scripts\lib\vise_trailer_icon.png` | `bin\scripts\lib\` |
-| `scripts\lib\vise_trailer_splash.png` | `bin\scripts\lib\` |
-| `scripts\lib\vise_trailer_bg.png` | `bin\scripts\lib\` |
-| `plugin\build\vise-trailer-cash.asi` (`plugin\build.cmd`) | `bin\plugins\` |
+| `packages\vise_trailer\` (der eine Ordner: `vise.mod.json`, `scripts\`, `assets\`, `plugins\`) | `bin\packages\vise_trailer\` |
 
-Von 0.3.x kommend: `bin\plugins\vise-trailer-cash.asi` durch das neue ersetzen (siehe [Update](#update)).
+Das Plugin `packages\vise_trailer\plugins\vise-trailer-cash.asi` entsteht aus `plugin\build.cmd` und liegt im
+Release-Zip schon im Ordner. Die Manifestdatei `vise.mod.json` nennt das Einstiegsskript und das Plugin;
+lose Dateien in `scripts\` oder `plugins\` gehören nicht mehr dazu.
+
+Von 0.4.3 kommend: die alten losen Dateien (`bin\scripts\vise_trailer.luau`, `bin\scripts\lib\vise_trailer_*`,
+`bin\plugins\vise-trailer-cash.asi`) löschen, sonst lädt VISE Skript und Plugin doppelt. Von 0.3.x kommend
+gilt dasselbe; das alte Plugin buchte aufs Bargeld statt aufs Konto (siehe [Update](#update)).
 
 Die Mod zeichnet mit den Sprites des Spiels und braucht dafür das VISE-Overlay nicht.
 `enable_overlay = true` in der `vise.ini` schadet nicht; das Overlay dient dann als Rückfallebene.
@@ -300,18 +301,20 @@ vise_trailer: the app is on the phone's display (render target …)
 
 Spiel vorher schließen (laufend sind die Dateien gesperrt).
 
-1. Optional sichern: `bin\scripts\vise_trailer.luau`, wenn du dort Einstellungen geändert hast. Die
+1. Optional sichern: `bin\packages\vise_trailer\scripts\main.luau`, wenn du dort Einstellungen geändert hast. Die
    neue Datei überschreibt sie; trage deine Werte danach wieder oben in `SETTINGS` ein.
-2. Aus dem neuen Release-Zip den Inhalt von `bin\` über deinen VISE-`bin\`-Ordner kopieren und alles
-   ersetzen (die fünf Dateien in `scripts\` und `scripts\lib\` und `plugins\vise-trailer-cash.asi`).
+2. Aus dem neuen Release-Zip den Ordner `packages\vise_trailer\` über deinen VISE-`bin\packages\vise_trailer\`
+   kopieren und ihn ersetzen (der ganze eine Ordner, Plugin eingeschlossen).
 3. Spiel über VISE starten; im `vise.log` steht die neue Version (`vise_trailer: 0.4.4 loaded`).
 
 Deine Trailer bleiben: Sie stehen im Spielstand (VISE 0.5.0) bzw. in `bin\scripts\.data\vise_trailer.json`;
 den Ordner `.data` nicht löschen. Beim ersten Start ab 0.4.0 wandern Trailer aus `.data` einmal in den
 geladenen Spielstand.
 
-Von 0.4.3: auch `plugins\vise-trailer-cash.asi` ersetzen (0.5.1). App 0.4.4 und Plugin 0.5.1 gehören zusammen;
-mit dem alten Plugin wird nichts gekauft oder verkauft.
+Von 0.4.3: zuerst die alten losen Dateien löschen (`bin\scripts\vise_trailer.luau`,
+`bin\scripts\lib\vise_trailer_core.luau`, die drei `vise_trailer_*.png` in `bin\scripts\lib\`,
+`bin\plugins\vise-trailer-cash.asi`), dann den Paketordner kopieren. Das Plugin liegt jetzt im Ordner
+(0.5.1); App 0.4.4 und Plugin 0.5.1 gehören zusammen, mit dem alten Plugin wird nichts gekauft oder verkauft.
 
 Von 0.3.x auf 0.4.x zusätzlich:
 
@@ -323,11 +326,12 @@ Von 0.3.x auf 0.4.x zusätzlich:
 - Liegt aus einem Testbuild noch `bin\scripts\lib\vise_trailer_buckme.png` herum: löschen, es wird nicht
   mehr gebraucht.
 
-Deinstallieren: die sechs Dateien löschen. Die kleine Trailer-Liste im Spielstand ignoriert das Spiel.
+Deinstallieren: den Ordner `bin\packages\vise_trailer\` löschen. Die kleine Trailer-Liste im Spielstand
+ignoriert das Spiel.
 
 ### Einstellungen
 
-Oben in `scripts\vise_trailer.luau` steht der Block `SETTINGS`. VISE lädt das Skript nach dem
+Oben in `packages\vise_trailer\scripts\main.luau` steht der Block `SETTINGS`. VISE lädt das Skript nach dem
 Speichern sofort neu. Einstellbar sind:
 
 - Pad-Knopf, Taste und Prompt zum Öffnen (`open_pad = "RB"`, Bild ↑; nur auf einem VISE vor 0.5.0)
@@ -339,7 +343,7 @@ Speichern sofort neu. Einstellbar sind:
 - die Radien 200/350 m und die Lieferabstände
 - `log_world` (Spawnen, Finden, Löschen im Log; ab Werk an) und `log_debug`
 
-Die Trailer-Liste mit Namen und Preisen steht in `scripts\lib\vise_trailer_core.luau`
+Die Trailer-Liste mit Namen und Preisen steht in `packages\vise_trailer\scripts\lib\core.luau`
 (`Core.CATALOG`).
 
 ## Im Spiel noch ungetestet
@@ -468,14 +472,17 @@ Kopien aus dem VISE-0.5.0-Bundle (MIT). Sie liegen dort nur für die Tests.
 ## Dateien
 
 ```
-scripts\vise_trailer.luau            das Skript (Handy, Prompt, App, Welt, Marker)
-scripts\lib\vise_trailer_core.luau   Logik ohne Spiel (Katalog, Speichern, Planung, App-Seiten)
-scripts\lib\vise_trailer_icon.png    Handy-Icon
-scripts\lib\vise_trailer_splash.png  Startbildschirm der App
-scripts\lib\vise_trailer_bg.png      Hintergrund der App-Seiten (Neon-Lila-Muster, abgedunkelt, 512×1024; seit 0.3.65)
-tools\make_splash.ps1                erzeugt den Startbildschirm neu
-tools\make_icon.ps1                  erzeugt das Handy-Icon neu (seit 0.4.1)
-tests\                               Offline-Tests und Runner
-third_party\luau\                    Luau-Quellen für den Test-Runner (MIT)
+packages\vise_trailer\vise.mod.json                  Manifest (Schema, id, Einstieg, Plugin)
+packages\vise_trailer\scripts\main.luau              das Skript (Handy, Prompt, App, Welt, Marker)
+packages\vise_trailer\scripts\lib\core.luau          Logik ohne Spiel (Katalog, Speichern, Planung, App-Seiten)
+packages\vise_trailer\assets\icon.png                Handy-Icon
+packages\vise_trailer\assets\splash.png              Startbildschirm der App
+packages\vise_trailer\assets\bg.png                  Hintergrund der App-Seiten (Neon-Lila-Muster, abgedunkelt, 512×1024; seit 0.3.65)
+packages\vise_trailer\plugins\vise-trailer-cash.asi  Geld-Plugin (aus plugin\build.cmd)
+plugin\src\                                          Quellen des Geld-Plugins
+tools\make_splash.ps1                                erzeugt den Startbildschirm neu
+tools\make_icon.ps1                                  erzeugt das Handy-Icon neu (seit 0.4.1)
+tests\                                               Offline-Tests und Runner
+third_party\luau\                                    Luau-Quellen für den Test-Runner (MIT)
 ```
 

@@ -44,7 +44,7 @@ set FAILED=0
 for %%t in (tests\*_test.luau) do (
     echo.
     echo == %%~nxt
-    "%OUT%\luau_runner.exe" "%%t" "scripts\lib" "tests\lib"
+    "%OUT%\luau_runner.exe" "%%t" --package "packages\vise_trailer" "tests\lib"
     if errorlevel 1 set FAILED=1
 )
 echo.

@@ -1,4 +1,4 @@
--- Runs scripts/vise_trailer.luau against a fake VISE and a fake game world: phone icon, the phone
+-- Runs packages/vise_trailer/scripts/main.luau against a fake VISE and a fake game world: phone icon, the phone
 -- prompt, the app drawn into the phone (fake overlay), buying, delivery, position tracking and
 -- saving, taking trailers out and back in, a load screen, a script reload (taking over the trailer
 -- still in the world), selling, and the list menu when the overlay is off or draws nothing.
@@ -1130,7 +1130,7 @@ local BY_HASH: { [string]: string } = {
     ["0x6C660BB25792A0F9"] = "ENTITY::GET_ENTITY_COORDS",
     ["0xA44F6468DBED263F"] = "ENTITY::GET_ENTITY_FORWARD_VECTOR",
 }
-local CORE = (__load_script("scripts\\lib\\vise_trailer_core.luau", setmetatable({}, { __index = _G })))()
+local CORE = (__load_script("packages\\vise_trailer\\scripts\\lib\\core.luau", setmetatable({}, { __index = _G })))()
 do
     for name, hash in CORE.NATIVE_HASH do
         assert(BY_HASH[hash] == nil or BY_HASH[hash] == name, "one name per hash")
@@ -1354,10 +1354,12 @@ local function make_vise()
     return v
 end
 
-local SCRIPT = "scripts\\vise_trailer.luau"
+local PACKAGE = "packages\\vise_trailer\\"
+local SCRIPT = PACKAGE .. "scripts\\main.luau"
 
 -- Like vise-luau: each script VM has its own globals, and modules it requires see them too.
-local LIB_DIRS = { "scripts\\lib\\", "tests\\lib\\" }
+-- "@/name" is the package's scripts/lib; bare names are VISE's shared scripts/lib.
+local LIB_DIRS = { "tests\\lib\\" }
 
 local function load_vm()
     W.listeners, W.sent, W.answers = {}, {}, {} -- a fresh script: the old one's listeners are gone
@@ -1395,11 +1397,18 @@ local function load_vm()
     env.require = function(name: string)
         if modules[name] == nil then
             local chunk = nil
-            for _, dir in LIB_DIRS do
-                local ok, c = pcall(__load_script, dir .. name .. ".luau", env)
+            if string.sub(name, 1, 2) == "@/" then
+                local ok, c = pcall(__load_script, PACKAGE .. "scripts\\lib\\" .. string.sub(name, 3) .. ".luau", env)
                 if ok then
                     chunk = c
-                    break
+                end
+            else
+                for _, dir in LIB_DIRS do
+                    local ok, c = pcall(__load_script, dir .. name .. ".luau", env)
+                    if ok then
+                        chunk = c
+                        break
+                    end
                 end
             end
             assert(chunk, "module not found: " .. name)
@@ -1587,7 +1596,7 @@ check(#W.hints == 0, "no hint when the phone opens")
 local p = prompt()
 check(p ~= nil and p.done and p.text == "Trailer Hoes", "phone prompt 'Trailer Hoes' made")
 check(W.labels[GREET] == nil, "the borrowed label is given back")
-check(W.app_adds == 1 and W.picture_paths and W.picture_paths["lib/vise_trailer_icon.png"], "phone icon added once, with our picture")
+check(W.app_adds == 1 and W.picture_paths and W.picture_paths["@/assets/icon.png"], "phone icon added once, with our picture")
 phone(false)
 check(prompt() == nil, "the prompt goes with the phone")
 phone(true)
@@ -2088,13 +2097,13 @@ phone(true)
 pad("RB")
 tick(3)
 check(shown("splash picture") and not shown("Trailer kaufen"), "the app opens on its start screen, the picture (since 0.3.26)")
-check(W.picture_paths ~= nil and W.picture_paths["lib/vise_trailer_splash.png"] ~= nil, "the start screen picture is loaded")
+check(W.picture_paths ~= nil and W.picture_paths["@/assets/splash.png"] ~= nil, "the start screen picture is loaded")
 pad("A")
 tick()
 check(shown("splash picture"), "A does nothing on the start screen")
 seconds(2)
 check(shown("Trailer kaufen") and not shown("splash picture"), "then the main page")
-check(W.picture_paths["lib/vise_trailer_bg.png"] ~= nil, "0.3.65: the pages lie on the darkened neon pattern")
+check(W.picture_paths["@/assets/bg.png"] ~= nil, "0.3.65: the pages lie on the darkened neon pattern")
 pad("B")
 phone(false)
 

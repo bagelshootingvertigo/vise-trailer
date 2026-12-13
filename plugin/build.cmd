@@ -17,11 +17,12 @@ exit /b 1
 
 :build
 if not exist build mkdir build
+if not exist ..\packages\vise_trailer\plugins mkdir ..\packages\vise_trailer\plugins
 cl /nologo /std:c++20 /O2 /MT /EHsc /W4 /permissive- /utf-8 /LD ^
    /I third_party\vise-sdk\include ^
    src\plugin.cpp ^
-   /Fo"build\\" /Fe"build\vise-trailer-cash.asi" ^
+   /Fo"build\\" /Fe"..\packages\vise_trailer\plugins\vise-trailer-cash.asi" ^
    /link /NOLOGO
 if errorlevel 1 exit /b 1
 echo.
-echo Done: build\vise-trailer-cash.asi  (goes into the runner's plugins\ folder)
+echo Done: packages\vise_trailer\plugins\vise-trailer-cash.asi  (the package's plugins\ folder)
