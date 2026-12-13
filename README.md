@@ -28,10 +28,11 @@ would take the account past its limit (the game's, it grows with the story) is r
 ## Requirements
 
 - GTA VI **1.0.2.1**
-- [VISE](https://github.com/letilav0/VISE) **0.5.0** with its Luau runtime (`plugins\vise-luau.asi`) and its
-  UI kit (`scripts\lib\list_menu_helpers.luau`, `ui_kit_draw.luau`, `ui_kit_font.luau`, `ui_kit_atlas.png`),
-  all part of `VISE-Runner-Bundle-0.5.0-windows-x64.zip`. Money, story saves and opening by the
-  icon need 0.5.0; on 0.4.0 the app runs but cannot charge or pay back.
+- [VISE](https://github.com/letilav0/VISE) — the first build whose `vise-bundle.json`
+  `features` list contains `"packages"` (0.5.0 does not; it ignores `packages/`). That bundle
+  ships the Luau runtime (`plugins\vise-luau.asi`) and the UI kit (`scripts\lib\list_menu_helpers.luau`,
+  `ui_kit_draw.luau`, `ui_kit_font.luau`, `ui_kit_atlas.png`). The phone icon, story saves and
+  events need 0.5.0 or later; on 0.4.0 the app runs but cannot charge or pay back.
 - For money: the plugin `packages\vise_trailer\plugins\vise-trailer-cash.asi` from the release zip. It books purchases
   and sales the way the game does, with the game's own money notice. Without it nothing is bought or sold.
 
@@ -39,7 +40,8 @@ would take the account past its limit (the game's, it grows with the story) is r
 
 The game must be closed: while it runs, the files are locked.
 
-1. Install VISE 0.5.0 as its own instructions say. You now have a `bin\` folder with the runner `.exe`,
+1. Install the first VISE build whose `vise-bundle.json` lists `"features": ["packages"]` as its own
+   instructions say (0.5.0 does not). You now have a `bin\` folder with the runner `.exe`,
    `scripts\` and `plugins\`.
 2. From the release zip `vise-trailer-<version>.zip`, copy the one folder `packages\vise_trailer\` into your
    VISE `bin\packages\` folder:
@@ -80,15 +82,16 @@ Your trailers are kept: they live in your story saves (VISE 0.5.0) or in `bin\sc
 Do not delete the `.data` folder. The first start of 0.4.0 or later moves trailers from `.data` into the save
 that is loaded, once.
 
-Coming from 0.4.3: delete the old loose files first (`bin\scripts\vise_trailer.luau`,
-`bin\scripts\lib\vise_trailer_core.luau`, the three `vise_trailer_*.png` in `bin\scripts\lib\`, and
-`bin\plugins\vise-trailer-cash.asi`), then copy the package folder. The plugin is now inside the package
-(`packages\vise_trailer\plugins\vise-trailer-cash.asi`, 0.5.1). The app 0.4.4 and the plugin 0.5.1 only work
-together: with the old plugin nothing is bought or sold.
+Coming from 0.4.3: copy the package folder over. The old loose files can stay: the package wins, so
+VISE ignores the flat `bin\scripts\vise_trailer.luau` (and logs it) and does not load a same-named flat
+`bin\plugins\vise-trailer-cash.asi`. The other old files are unused; delete them for a clean folder. The
+plugin is now inside the package (`packages\vise_trailer\plugins\vise-trailer-cash.asi`, 0.5.1). The app
+0.4.4 and the plugin 0.5.1 only work together: with the old plugin nothing is bought or sold.
 
 Coming from 0.3.x, also:
 
-- Update VISE to **0.5.0**. On 0.4.0 the app runs but cannot buy or sell.
+- Update VISE to a build whose `vise-bundle.json` lists `"features": ["packages"]` (0.5.0 does not). On
+  0.4.0 the app runs but cannot buy or sell.
 - Replace `packages\vise_trailer\plugins\vise-trailer-cash.asi`: 0.3.x booked on your cash, 0.4.x books on your bank account the
   way the game does.
 - Since 0.4.3 every trailer costs ten times as much. Selling pays back 80 % of today's price.

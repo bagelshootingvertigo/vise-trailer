@@ -1,11 +1,11 @@
-# vise-trailer: Trailer-App fürs Handy (GTA VI 1.0.2.1, VISE 0.5.0)
+# vise-trailer: Trailer-App fürs Handy (GTA VI 1.0.2.1, VISE mit Paketordnern)
 
 Ein Luau-Skript für VISE: Über das Handy kaufst du Anhänger und Auflieger. Sie werden zu dir
 geliefert und bleiben dir wie eigene Fahrzeuge erhalten: Sie verschwinden nicht, und nach einem
 Neustart oder dem Laden eines Spielstands stehen sie wieder dort, wo du sie abgestellt hast.
 
-> **Version 0.4.0, im Spiel teilweise getestet.** Alles unten ist gegen den Quellcode von
-> VISE 0.5.0 gebaut und offline getestet. Was erst im Spiel geprüft werden kann, steht unter
+> **Version 0.4.0, im Spiel teilweise getestet.** Alles unten ist gegen den VISE-Quellcode mit
+> Paketordnern (0.5.0 plus Paket-Loader) gebaut und offline getestet. Was erst im Spiel geprüft werden kann, steht unter
 > [Im Spiel noch ungetestet](#im-spiel-noch-ungetestet).
 
 ## So funktioniert es
@@ -257,7 +257,8 @@ Kofferraum eines Autos geht. Das Handy bietet das Lager nicht mehr an.
 
 ## Installation
 
-Voraussetzung ist **VISE 0.5.0**. Aus `VISE-Runner-Bundle-0.5.0-windows-x64.zip` brauchst du nur
+Voraussetzung ist der **erste VISE-Build, dessen `vise-bundle.json` in `features` den Eintrag `"packages"`
+führt** (0.5.0 hat ihn nicht und ignoriert `packages/`). Aus dem Bundle dieses Builds brauchst du nur
 diese Dateien:
 
 | Aus dem Bundle | Nach `bin\` (der Ordner mit der VISE-Runner-.exe) |
@@ -279,9 +280,11 @@ Das Plugin `packages\vise_trailer\plugins\vise-trailer-cash.asi` entsteht aus `p
 Release-Zip schon im Ordner. Die Manifestdatei `vise.mod.json` nennt das Einstiegsskript und das Plugin;
 lose Dateien in `scripts\` oder `plugins\` gehören nicht mehr dazu.
 
-Von 0.4.3 kommend: die alten losen Dateien (`bin\scripts\vise_trailer.luau`, `bin\scripts\lib\vise_trailer_*`,
-`bin\plugins\vise-trailer-cash.asi`) löschen, sonst lädt VISE Skript und Plugin doppelt. Von 0.3.x kommend
-gilt dasselbe; das alte Plugin buchte aufs Bargeld statt aufs Konto (siehe [Update](#update)).
+Von 0.4.3 kommend: den Paketordner kopieren; die alten losen Dateien können liegen bleiben. Der
+Paketordner gewinnt: VISE ignoriert `bin\scripts\vise_trailer.luau` (und schreibt es ins Log) und lädt
+ein gleichnamiges flaches `bin\plugins\vise-trailer-cash.asi` nicht. Die übrigen alten Dateien werden
+nicht mehr benutzt; zum Aufräumen löschen. Von 0.3.x kommend gilt dasselbe; das alte Plugin buchte
+aufs Bargeld statt aufs Konto (siehe [Update](#update)).
 
 Die Mod zeichnet mit den Sprites des Spiels und braucht dafür das VISE-Overlay nicht.
 `enable_overlay = true` in der `vise.ini` schadet nicht; das Overlay dient dann als Rückfallebene.
@@ -311,14 +314,16 @@ Deine Trailer bleiben: Sie stehen im Spielstand (VISE 0.5.0) bzw. in `bin\script
 den Ordner `.data` nicht löschen. Beim ersten Start ab 0.4.0 wandern Trailer aus `.data` einmal in den
 geladenen Spielstand.
 
-Von 0.4.3: zuerst die alten losen Dateien löschen (`bin\scripts\vise_trailer.luau`,
-`bin\scripts\lib\vise_trailer_core.luau`, die drei `vise_trailer_*.png` in `bin\scripts\lib\`,
-`bin\plugins\vise-trailer-cash.asi`), dann den Paketordner kopieren. Das Plugin liegt jetzt im Ordner
-(0.5.1); App 0.4.4 und Plugin 0.5.1 gehören zusammen, mit dem alten Plugin wird nichts gekauft oder verkauft.
+Von 0.4.3: den Paketordner kopieren. Die alten losen Dateien können liegen bleiben: der Paketordner
+gewinnt, VISE ignoriert `bin\scripts\vise_trailer.luau` (und schreibt es ins Log) und lädt ein
+gleichnamiges flaches `bin\plugins\vise-trailer-cash.asi` nicht; die übrigen alten Dateien werden nicht
+mehr benutzt. Das Plugin liegt jetzt im Ordner (0.5.1); App 0.4.4 und Plugin 0.5.1 gehören zusammen,
+mit dem alten Plugin wird nichts gekauft oder verkauft.
 
 Von 0.3.x auf 0.4.x zusätzlich:
 
-- VISE auf **0.5.0** aktualisieren (Tabelle oben). Mit 0.4.0 läuft die App, kann aber nichts kaufen oder
+- VISE auf einen Build aktualisieren, dessen `vise-bundle.json` `"features": ["packages"]` führt
+  (0.5.0 hat das nicht; Tabelle oben). Mit 0.4.0 läuft die App, kann aber nichts kaufen oder
   verkaufen.
 - Das Plugin `vise-trailer-cash.asi` muss ersetzt werden: 0.3.x buchte aufs Bargeld, 0.4.x bucht wie das
   Spiel aufs Konto.
