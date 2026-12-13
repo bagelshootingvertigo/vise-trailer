@@ -17,8 +17,8 @@
 -- * Money is taken and paid back by the game itself through the plugin vise-trailer-cash (0.4.2: the game's
 --   own notice and sound); without the plugin nothing is bought or sold.
 --
--- Needs VISE 0.5.0 (vise-luau, the phone surface, VISE::_CREATE_VEHICLE, VISE::_ADD_CASH), the plugin
--- vise-trailer-cash (plugins\vise-trailer-cash.asi, for money) and scripts/lib from it
+-- Needs VISE 0.5.0 (vise-luau, the phone surface, VISE::_CREATE_VEHICLE, vise.events), the plugin
+-- vise-trailer-cash 0.5.0 (plugins\vise-trailer-cash.asi, for money) and scripts/lib from it
 -- (list_menu_helpers.luau, ui_kit_draw.luau, ui_kit_font.luau, ui_kit_atlas.png) plus
 -- scripts/lib/vise_trailer_core.luau from this mod.
 
@@ -162,12 +162,9 @@ local SETTINGS = {
     -- a trailer costs its price (0.3.25), selling pays 80 % back (0.3.38); booked by the game through the
     -- plugin vise-trailer-cash (0.4.2). false: free.
     charge_money = true,
-    -- where purchases are paid from: the bank account (PATHSET_PLAYER_CURRENCY_BANK, 0.3.31); the
-    -- wallet (cash) would be 0x96F2DE61, the stash 0xA1768710
-    pay_pathset = 0x545AA73A,
-    -- 0.4.2: purchases and sales are booked by the game itself through the plugin vise-trailer-cash, with the
-    -- game's own money notice and sound; without the plugin nothing is bought or sold (no other way, no
-    -- notice of the app's own)
+    -- purchases and sales are booked by the game itself through the plugin vise-trailer-cash (0.4.2), with the
+    -- game's own money notice and sound, on your whole account (0.4.4); without the plugin nothing is bought or
+    -- sold (no other way, no notice of the app's own)
     -- "Mark on GPS" on a trailer's page (0.4.3: one press; 0.4.0 switched it on and off): a GPS route in this
     -- slot (1 to 255) and colour (a HUD colour hash; 0x0490DEB3 a mission's pink); it ends within route_done metres
     route_slot = 2,
@@ -2990,6 +2987,7 @@ local function drawing_works(): boolean
 end
 
 local function open_app()
+    Five.ask() -- 0.4.4: the account as the plugin sees it, for the shop
     if SETTINGS.trace_app_seconds > 0 then
         trace_until = clock + SETTINGS.trace_app_seconds
         log("trace: the app opens; native calls are logged for " .. SETTINGS.trace_app_seconds .. " s")
@@ -3012,28 +3010,16 @@ end
 
 -- ------------------------------------------------------------------ paying
 
--- The balance: VISE::_ADD_CASH (VISE 0.5.0) with 0 reads the bucket in pay_pathset without booking (-1 or an
--- error: no inventory, an older VISE). Bookings themselves go through the plugin vise-trailer-cash (0.4.2).
-Five.cash = function(delta: number): number?
-    local ok, n = call("VISE::_ADD_CASH", "u32,i64->i64", SETTINGS.pay_pathset, 0)
-    Five.cash_missing = not ok -- an error: the native is not there (a VISE before 0.5.0)
-    if ok and type(n) == "number" and n >= 0 then
-        return n
-    end
-    log_once("addcash", "VISE::_ADD_CASH answered " .. tostring(n) .. " (it needs VISE 0.5.0): the account can't be read")
-    return nil
-end
-
--- What is on the account now, or nil when it can't be read.
-local function wallet(): number?
-    return Five.cash(0)
-end
-
--- 0.4.2: a booking the plugin vise-trailer-cash makes through the game: { delta, before, until, done }.
--- The app asks under "cash" in its store and watches the account; when it has not moved after 4 s nothing
--- happened (the plugin books only requests written in the last 3 s, so it never books later).
+-- 0.4.4: the plugin vise-trailer-cash (0.5.0) books and answers over VISE's event bus (vise.events, VISE 0.5.0):
+-- "vise-trailer-cash:book" { n, delta, ped } -> "vise-trailer-cash:booked" { n, ok, why, balance }, and
+-- "vise-trailer-cash:ask" { ped } -> "vise-trailer-cash:account" { balance }: the whole account. Up to 0.4.3 the
+-- app read the balance through VISE::_ADD_CASH, which sees only one of the account's two stacks: with $98,000 on
+-- the account it said "not enough" for $15,000.
 local paying: any = nil
 Five.cash_n = 0
+Five.account = nil :: number? -- the account as the plugin last said (nil: not known)
+-- the most the account may hold, read from the game by the plugin (it grows with the story; nil: not known)
+Five.limit = nil :: number?
 
 local function handle_hex(h: string): string
     local parts = table.create(16)
@@ -3043,12 +3029,32 @@ local function handle_hex(h: string): string
     return table.concat(parts)
 end
 
--- Books `delta` on the account; done(ok, balance after) within 4 s. While it waits `paying` is set.
-Five.book = function(delta: number, done: (boolean, number?) -> ())
-    local before = wallet()
-    local ped = if before ~= nil then player_ped() else nil
-    if before == nil or ped == nil then
-        done(false, before)
+local function events(): any
+    local ev: any = vise.events
+    return if type(ev) == "table" and type(ev.emit) == "function" and type(ev.on) == "function" then ev else nil
+end
+
+local function emit(name: string, payload: any): boolean
+    local ev = events()
+    return ev ~= nil and pcall(ev.emit, name, payload)
+end
+
+-- Asks the plugin what is on the account; the answer comes as "vise-trailer-cash:account".
+Five.ask = function()
+    Five.account = nil -- until the plugin answers: a stale amount would refuse what the account now holds
+    Five.limit = nil
+    local ped = player_ped()
+    if ped then
+        emit("vise-trailer-cash:ask", { ped = handle_hex(ped) })
+    end
+end
+
+-- Books `delta` on the account; done(ok, balance after, why) once the plugin answers, or after 4 s without an
+-- answer (why "none"). While it waits `paying` is set.
+Five.book = function(delta: number, done: (boolean, number?, string?) -> ())
+    local ped = player_ped()
+    if ped == nil or events() == nil then
+        done(false, nil, if ped == nil then "ped" else "events")
         return
     end
     if Five.cash_n == 0 then
@@ -3056,40 +3062,62 @@ Five.book = function(delta: number, done: (boolean, number?) -> ())
         Five.cash_n = if ok and type(old) == "table" and type(old.cash_n) == "number" then old.cash_n else 0
     end
     Five.cash_n += 1
-    local ok = pcall(vise.storage.set, "cash", { cash_n = Five.cash_n, cash_delta = delta, cash_ped = handle_hex(ped :: string) })
-    if not ok then
-        log("the booking could not be written to the store: nothing booked")
-        done(false, before)
-        return
+    pcall(vise.storage.set, "cash", { cash_n = Five.cash_n })
+    paying = { n = Five.cash_n, delta = delta, ["until"] = clock + 4.0, done = done }
+    if not emit("vise-trailer-cash:book", { n = Five.cash_n, delta = delta, ped = handle_hex(ped) }) then
+        paying = nil
+        done(false, nil, "events")
     end
-    paying = { delta = delta, before = before, ["until"] = clock + 4.0, done = done }
 end
 
--- Each tick while a booking waits: done when the account moved by it, through VISE after 4 s.
-Five.paying_step = function()
-    local p = paying
-    if p == nil then
+Five.on_booked = function(p: any)
+    if type(p) ~= "table" then
         return
     end
-    local now = wallet()
-    if now ~= nil and now == p.before + p.delta then
-        paying = nil
-        p.done(true, now)
-        return
+    if type(p.balance) == "number" and p.balance >= 0 then
+        Five.account = p.balance
     end
-    if clock < p["until"] then
+    if type(p.limit) == "number" then
+        Five.limit = if p.limit > 0 then p.limit else nil
+    end
+    local w = paying
+    if w == nil or p.n ~= w.n then
         return
     end
     paying = nil
-    if now ~= p.before then
-        log(string.format("the account moved from $%s to $%s while $%d was booked: nothing more done",
-            tostring(p.before), tostring(now), p.delta))
-        p.done(false, now)
+    w.done(p.ok == true, if type(p.balance) == "number" and p.balance >= 0 then p.balance else nil,
+        if type(p.why) == "string" then p.why else nil)
+end
+
+Five.on_account = function(p: any)
+    if type(p) == "table" and type(p.balance) == "number" then
+        Five.account = if p.balance >= 0 then p.balance else nil
+        Five.limit = if type(p.limit) == "number" and p.limit > 0 then p.limit else nil
+    end
+end
+
+do
+    local ev = events()
+    if ev then
+        pcall(ev.on, "vise-trailer-cash:booked", function(p: any)
+            Five.on_booked(p)
+        end)
+        pcall(ev.on, "vise-trailer-cash:account", function(p: any)
+            Five.on_account(p)
+        end)
+    end
+end
+
+-- Each tick while a booking waits: no answer after 4 s, nothing was booked.
+Five.paying_step = function()
+    local p = paying
+    if p == nil or clock < p["until"] then
         return
     end
-    log(string.format("vise-trailer-cash did not book $%d within 4 s (not installed, or another game build): "
-        .. "nothing booked", p.delta))
-    p.done(false, now)
+    paying = nil
+    log(string.format("vise-trailer-cash did not answer the booking of $%d within 4 s (not installed, an older "
+        .. "VISE, or another game build): nothing booked", p.delta))
+    p.done(false, nil, "none")
 end
 
 -- The purchase itself (paid, or free with charge_money off): saved, and on its way.
@@ -3184,15 +3212,6 @@ local function act(r: Core.Row)
             hint(Core.tr("app"), Core.tr("paying"))
             return
         end
-        local cash: number? = nil
-        if SETTINGS.charge_money then
-            cash = wallet()
-            if cash == nil then
-                log("the wallet could not be read: nothing bought")
-                hint(Core.tr("app"), Core.tr(if Five.cash_missing then "pay_failed" else "no_wallet"))
-                return
-            end
-        end
         local on_site = app.trader
         local at = if on_site then SETTINGS.trader else nil
         local x, y, z, h, why = delivery_spot(entry.hash, at)
@@ -3200,16 +3219,17 @@ local function act(r: Core.Row)
             hint(Core.tr("app"), why :: string)
             return
         end
-        if cash then
-            if cash < entry.price then
-                log(string.format("not enough on the account for $%d ($%d): nothing bought", entry.price, cash))
+        if SETTINGS.charge_money then
+            local known = Five.account
+            if known ~= nil and known < entry.price then
+                log(string.format("not enough on the account for $%d ($%d): nothing bought", entry.price, known))
                 hint(Core.tr("app"), Core.tr("no_cash"))
                 return
             end
-            Five.book(-entry.price, function(ok: boolean, left: number?)
+            Five.book(-entry.price, function(ok: boolean, left: number?, why: string?)
                 if not ok then
-                    log(string.format("$%d could not be taken: nothing bought", entry.price))
-                    hint(Core.tr("app"), Core.tr("pay_failed"))
+                    log(string.format("$%d could not be taken (%s): nothing bought", entry.price, tostring(why)))
+                    hint(Core.tr("app"), Core.tr(if why == "no_cash" then "no_cash" else "pay_failed"))
                     return
                 end
                 log(string.format("paid $%d from the account ($%s left)", entry.price, tostring(left)))
@@ -3317,14 +3337,21 @@ local function act(r: Core.Row)
             hint(Core.tr("app"), Core.tr("paying"))
             return
         end
-        if wallet() == nil then
-            log(string.format("the account could not be read: #%d not sold", t.id))
-            hint(Core.tr("app"), Core.tr("refund_failed", Core.trailer_name(t)))
+        -- the account's limit (the game's, grows with the story): a sale past it is refused
+        local limit = Five.limit
+        local known = Five.account
+        if limit ~= nil and known ~= nil and known + refund > limit then
+            log(string.format("$%d would take the account ($%d) past its limit $%d: #%d not sold", refund, known, limit, t.id))
+            hint(Core.tr("app"), Core.tr("account_full", Core.format_price(limit), Core.trailer_name(t)))
             return
         end
-        Five.book(refund, function(ok: boolean)
+        Five.book(refund, function(ok: boolean, _left: number?, why: string?)
             if not ok then
-                log(string.format("$%d could not be put back: #%d not sold", refund, t.id))
+                log(string.format("$%d could not be put back (%s): #%d not sold", refund, tostring(why), t.id))
+                if why == "full" then
+                    hint(Core.tr("app"), Core.tr("account_full", Core.format_price(Five.limit or 0), Core.trailer_name(t)))
+                    return
+                end
                 hint(Core.tr("app"), Core.tr("refund_failed", Core.trailer_name(t)))
                 return
             end
@@ -3468,6 +3495,23 @@ local function stick_move(): number
     return 0
 end
 
+-- 0.4.4: the game's own menu buttons for the drawn app, read before they are switched off for the phone. VISE
+-- reads the pad through XInput or SDL3; a DualSense the runner reads itself (VODKA: "reading the DualSense
+-- directly") is not there for VISE, and the app stood frozen on its first page with no way to close it. These
+-- count only while VISE has no pad of its own, so a press is never taken twice.
+local game_menu = { held = { false, false, false, false }, press = { false, false, false, false } }
+local function game_menu_step()
+    local ok, connected = pcall(vise.input.pad_connected)
+    -- and not while a key of the app's own is down (the game's menu takes arrows and Enter too)
+    local use = not (ok and connected == true)
+        and not (key_down(0x26) or key_down(0x28) or key_down(0x0D) or key_down(0x08) or key_down(0x1B))
+    for i = 1, 4 do
+        local down = use and control_down(MENU[i])
+        game_menu.press[i] = down and not game_menu.held[i]
+        game_menu.held[i] = down
+    end
+end
+
 -- The drawn app's buttons, once per tick while it is open.
 local function app_input()
     local p = app.page
@@ -3477,23 +3521,24 @@ local function app_input()
     end
     if clock < app.splash_until then
         -- the start screen: only B (closing) counts
-        if pad("B") or key(0x08) then
+        if pad("B") or key(0x08) or key(0x1B) or game_menu.press[4] then
             close_app()
         end
         return
     end
     local n = #p.rows
     local s = stick_move()
-    if pad("DPAD_UP") or key(0x26) or s < 0 then
+    local gm = game_menu.press
+    if pad("DPAD_UP") or key(0x26) or s < 0 or gm[1] then
         app.sel = Core.move_selection(n, app.sel, -1)
-    elseif pad("DPAD_DOWN") or key(0x28) or s > 0 then
+    elseif pad("DPAD_DOWN") or key(0x28) or s > 0 or gm[2] then
         app.sel = Core.move_selection(n, app.sel, 1)
-    elseif pad("A") or key(0x0D) then
+    elseif pad("A") or key(0x0D) or gm[3] then
         local r = p.rows[app.sel]
         if r then
             act(r)
         end
-    elseif pad("B") or key(0x08) then
+    elseif pad("B") or key(0x08) or key(0x1B) or gm[4] then
         if p.back then
             act(p.back)
         else
@@ -3567,6 +3612,7 @@ local function app_step(dt: number)
                 app.trader = false
             end
         else
+            game_menu_step() -- before the game's menu buttons are switched off for this tick
             block_controls()
             if not open and not app.trader then
                 close_app()
@@ -3889,11 +3935,28 @@ local C = {
 -- Offline tests read the drawn words through this (nil in game).
 local test_text: any = (vise :: any).test_text
 
+-- 0.4.4: letters VISE's UI kit font (Roboto, cut to a few Latin-1 letters) does not have, drawn as "?" until
+-- now: "ß" as "ss", "Ä" as "Ae", accents and Polish letters as their base letter. The font has ä ö ü é è à ç ñ.
+local PLAIN: { [string]: string } = {
+    ["ß"] = "ss", ["Ä"] = "Ae", ["Ö"] = "Oe", ["Ü"] = "Ue",
+    ["á"] = "a", ["â"] = "a", ["ã"] = "a", ["Á"] = "A", ["À"] = "A", ["Â"] = "A", ["Ã"] = "A",
+    ["ê"] = "e", ["ë"] = "e", ["É"] = "E", ["È"] = "E", ["Ê"] = "E",
+    ["í"] = "i", ["ì"] = "i", ["î"] = "i", ["ï"] = "i", ["Í"] = "I", ["Ì"] = "I",
+    ["ó"] = "o", ["ò"] = "o", ["ô"] = "o", ["õ"] = "o", ["Ó"] = "O", ["Ò"] = "O", ["Ô"] = "O", ["Õ"] = "O",
+    ["ú"] = "u", ["ù"] = "u", ["û"] = "u", ["Ú"] = "U", ["Ù"] = "U",
+    ["Ç"] = "C", ["Ñ"] = "N", ["¿"] = "", ["¡"] = "", ["«"] = "\"", ["»"] = "\"",
+    ["ą"] = "a", ["ć"] = "c", ["ę"] = "e", ["ł"] = "l", ["ń"] = "n", ["ś"] = "s", ["ź"] = "z", ["ż"] = "z",
+    ["Ą"] = "A", ["Ć"] = "C", ["Ę"] = "E", ["Ł"] = "L", ["Ń"] = "N", ["Ś"] = "S", ["Ź"] = "Z", ["Ż"] = "Z",
+}
+local function plain(s: string): string
+    return (string.gsub(s, "[\xC2-\xC5][\x80-\xBF]", PLAIN))
+end
+
 local function T(s: string, x: number, y: number, o: any): (number, number)
     if test_text then
         test_text(s)
     end
-    return Draw.text(s, x, y, o)
+    return Draw.text(plain(s), x, y, o)
 end
 
 local NAV = { shop = true, owned = true, pick = true, sell_ask = true }
@@ -4066,7 +4129,7 @@ local render_id_default: number? = nil
 local function draw_toast()
     local x, y, w = 40, 40, 560
     local inner = w - 56
-    local lines = math.max(1, math.ceil(Draw.measure(toast_text, 24) / inner + 0.15))
+    local lines = math.max(1, math.ceil(Draw.measure(plain(toast_text), 24) / inner + 0.15))
     local h = 66 + lines * 31 + 18
     Draw.round_rect(x + 4, y + 6, w, h, 16, C.shadow)
     Draw.round_rect(x, y, w, h, 16, C.bg)
@@ -4609,7 +4672,19 @@ Five.names_step = function(dt: number)
             Core.GAME_NAMES[e.model] = nil
         end
     end
-    if found > 0 then
+    -- 0.4.4: a name the game gives several trailers says nothing (in German many are just "Anhänger"): those
+    -- keep the app's own names
+    local seen: { [string]: number } = {}
+    for _, name in Core.GAME_NAMES do
+        seen[name] = (seen[name] or 0) + 1
+    end
+    for model, name in Core.GAME_NAMES do
+        if seen[name] > 1 then
+            Core.GAME_NAMES[model] = nil
+            found -= 1
+        end
+    end
+    if found > 0 or next(seen) ~= nil then
         Five.names_tries = 6
     end
     log_once("names" .. Core.language .. found, string.format("the game's own names: %d of %d trailers (%s)", found,
