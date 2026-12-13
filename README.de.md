@@ -180,16 +180,21 @@ nächsten Spielstart in der ersten Sprache.
 
 ### Geld
 
-Ein Trailer kostet seinen Preis (`charge_money`, Standard an), abgebucht **vom Bankkonto**
-(`pay_pathset`, PATHSET_PLAYER_CURRENCY_BANK). Verkaufen bringt 80 % des Preises zurück aufs Konto
+Ein Trailer kostet seinen Preis (`charge_money`, Standard an), abgebucht **vom Buckme-Konto**
+(das ganze Buckme-Konto). Verkaufen bringt 80 % des Preises zurück aufs Konto
 (`Core.SELL_SHARE`); die Verkaufsfrage nennt den Betrag („Ja, für $12.000 verkaufen“).
 
 Seit 0.4.2 bucht das Spiel selbst, über das Plugin **vise-trailer-cash** (`plugin/`,
 `bin\plugins\vise-trailer-cash.asi`): Es nimmt das Geld so vom Konto bzw. legt es so drauf, wie das Spiel
-es tut, mit der Geld-Meldung und dem Ton des Spiels. Die App liest den Kontostand über
-`VISE::_ADD_CASH` (VISE 0.5.0) und wartet bis zu 4 s, bis er sich bewegt. Reicht das Konto nicht, sagt
+es tut, mit der Geld-Meldung und dem Ton des Spiels. Seit 0.4.4 (Plugin 0.5.0) sprechen App und Plugin über den
+Event-Bus von VISE 0.5.0 (`vise.events`); das Plugin nennt den Stand des **ganzen** Kontos (beide Geld-Stapel
+des Spiels) und meldet jede Buchung zurück, die App wartet bis zu 4 s darauf. Bis 0.4.3 las die App nur einen der
+zwei Stapel und meldete z. B. bei $98.000 auf dem Konto für $15.000 „zu wenig Geld“. Reicht das Konto nicht, sagt
 die App das und kauft nichts. Fehlt das Plugin oder bucht es nicht, kauft und verkauft die App nichts und
 sagt, dass sie VISE 0.5.0 und das Plugin braucht. Einen anderen Weg und eine eigene Meldung gibt es nicht.
+
+Würde ein Verkauf dein Konto über sein Limit bringen (das Limit des Spiels, es wächst mit der Story; das Plugin
+liest es selbst aus dem Spiel), verkauft die App nicht und sagt „Konto ist voll“.
 
 Mit `charge_money = false` ist alles kostenlos.
 
@@ -283,7 +288,7 @@ Die Mod zeichnet mit den Sprites des Spiels und braucht dafür das VISE-Overlay 
 Im `vise.log` sollte danach stehen:
 
 ```
-vise_trailer: 0.4.3 loaded, 0 trailers owned
+vise_trailer: 0.4.4 loaded, 0 trailers owned
 vise_trailer: story save load 0: 0 trailers
 ui_kit: drawing with game (game sprites)
 vise_trailer: phone icon added
@@ -299,11 +304,14 @@ Spiel vorher schließen (laufend sind die Dateien gesperrt).
    neue Datei überschreibt sie; trage deine Werte danach wieder oben in `SETTINGS` ein.
 2. Aus dem neuen Release-Zip den Inhalt von `bin\` über deinen VISE-`bin\`-Ordner kopieren und alles
    ersetzen (die fünf Dateien in `scripts\` und `scripts\lib\` und `plugins\vise-trailer-cash.asi`).
-3. Spiel über VISE starten; im `vise.log` steht die neue Version (`vise_trailer: 0.4.3 loaded`).
+3. Spiel über VISE starten; im `vise.log` steht die neue Version (`vise_trailer: 0.4.4 loaded`).
 
 Deine Trailer bleiben: Sie stehen im Spielstand (VISE 0.5.0) bzw. in `bin\scripts\.data\vise_trailer.json`;
 den Ordner `.data` nicht löschen. Beim ersten Start ab 0.4.0 wandern Trailer aus `.data` einmal in den
 geladenen Spielstand.
+
+Von 0.4.3: auch `plugins\vise-trailer-cash.asi` ersetzen (0.5.1). App 0.4.4 und Plugin 0.5.1 gehören zusammen;
+mit dem alten Plugin wird nichts gekauft oder verkauft.
 
 Von 0.3.x auf 0.4.x zusätzlich:
 

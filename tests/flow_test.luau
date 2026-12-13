@@ -78,8 +78,11 @@ W = {
     blip_at = {} :: { [number]: { number } }, -- position blips: where they are
     walls = {} :: { { number } }, -- boxes x1,y1,z1,x2,y2,z2 that block lines (houses, roofs)
     cash = 500000, -- the wallet
-    fake_cash_plugin = true, -- 0.4.2: the plugin vise-trailer-cash books what the app asks under "cash"
-    cash_plugin = true, -- VISE::_ADD_CASH is there (VISE 0.5.0; up to 0.3.65 the plugin vise-trailer-cash)
+    fake_cash_plugin = true, -- 0.4.4: the plugin vise-trailer-cash 0.5.0 books what the app sends over the event bus
+    cash_plugin = true, -- VISE's event bus is there (VISE 0.5.0)
+    listeners = {} :: { [string]: { any } }, -- vise.events listeners by name
+    sent = {} :: { any }, -- what the app sent over the bus this tick
+    answers = {} :: { any }, -- the plugin's answers, delivered next tick
     charges = 0, -- money taken
     ped_money = 0, -- PED::GET/SET_PED_MONEY of the player: where the plugin answers (0.3.32)
     ped_money_sets = 0,
@@ -1214,6 +1217,28 @@ local function make_vise()
         just_pressed = function(k)
             return W.keys[k] == true
         end,
+        pad_connected = function()
+            return W.pad_connected ~= false
+        end,
+    }
+    -- 0.4.4: VISE's event bus; what the app sends to the plugin vise-trailer-cash goes to W.sent, the
+    -- plugin's answers (W.answers) reach the app's listeners on the next tick
+    v.events = {
+        on = function(name, f)
+            W.listeners[name] = W.listeners[name] or {}
+            table.insert(W.listeners[name], f)
+            return #W.listeners[name]
+        end,
+        off = function()
+            return true
+        end,
+        emit = function(name, payload)
+            if not W.cash_plugin then
+                error("no event bus") -- an older VISE
+            end
+            table.insert(W.sent, { name = name, payload = deep_copy(payload) })
+            return 0
+        end,
     }
     v.ui = {
         available = function()
@@ -1335,6 +1360,7 @@ local SCRIPT = "scripts\\vise_trailer.luau"
 local LIB_DIRS = { "scripts\\lib\\", "tests\\lib\\" }
 
 local function load_vm()
+    W.listeners, W.sent, W.answers = {}, {}, {} -- a fresh script: the old one's listeners are gone
     -- the test world sees only roughly where you look: the out-of-view spot choice is tried in
     -- its own scenario (20d), everywhere else spots are chosen as before
     if W.settings.delivery_out_of_view == nil then
@@ -1395,18 +1421,44 @@ local function tick(n: number?, dt: number?)
             W.ents[new_handle()] = p
         end
         W.pending = {}
-        -- 0.4.2: a stand-in for the plugin vise-trailer-cash: books what the app asked under "cash"
-        local req = W.disk.cash
-        if W.fake_cash_plugin and type(req) == "table" and req.cash_n ~= W.cash_seen then
-            W.cash_seen = req.cash_n
-            W.cash = math.clamp(W.cash + req.cash_delta, 0, 999999999)
-            W.game_booked = (W.game_booked or 0) + 1
-            if req.cash_delta < 0 then
-                W.charges += 1
-                W.pay_amount = -req.cash_delta
-            else
-                W.credits = (W.credits or 0) + 1
-                W.pay_credit = true
+        -- the plugin's answers of the last tick reach the app now
+        local answers = W.answers
+        W.answers = {}
+        for _, a in answers do
+            for _, f in W.listeners[a.name] or {} do
+                f(deep_copy(a.payload))
+            end
+        end
+        -- 0.4.4: a stand-in for the plugin vise-trailer-cash 0.5.0: books what the app sent, answers over the bus
+        local sent = W.sent
+        W.sent = {}
+        for _, m in sent do
+            local p = m.payload
+            if not W.fake_cash_plugin or type(p) ~= "table" then
+                continue
+            end
+            if m.name == "vise-trailer-cash:ask" then
+                table.insert(W.answers, { name = "vise-trailer-cash:account", payload = { balance = W.cash, limit = W.limit or -1 } })
+            elseif m.name == "vise-trailer-cash:book" then
+                W.last_book = p
+                local ok, why = true, ""
+                if p.delta < 0 and W.cash < -p.delta then
+                    ok, why = false, "no_cash"
+                elseif p.delta > 0 and W.limit ~= nil and W.cash + p.delta > W.limit then
+                    ok, why = false, "full"
+                else
+                    W.cash = math.clamp(W.cash + p.delta, 0, 999999999)
+                    W.game_booked = (W.game_booked or 0) + 1
+                    if p.delta < 0 then
+                        W.charges += 1
+                        W.pay_amount = -p.delta
+                    else
+                        W.credits = (W.credits or 0) + 1
+                        W.pay_credit = true
+                    end
+                end
+                table.insert(W.answers, { name = "vise-trailer-cash:booked",
+                    payload = { n = p.n, ok = ok, why = why, balance = W.cash, limit = W.limit or -1 } })
             end
         end
         drive_world(dt or (1 / 30))
@@ -2380,9 +2432,9 @@ n0 = #saved()
 buy_small()
 tick(3)
 check(#saved() == n0 + 1 and W.cash == 485000 and W.game_booked == 1, "0.4.2: the purchase is booked by the game (the plugin)")
-local req = W.disk.cash or {}
-check(req.cash_delta == -15000 and type(req.cash_ped) == "string" and #req.cash_ped == 32 and req.cash_n == W.cash_seen,
-    "the app asked under \"cash\" with the amount and the player's ped")
+local req = W.last_book or {}
+check(req.delta == -15000 and type(req.ped) == "string" and #req.ped == 32 and type(req.n) == "number",
+    "0.4.4: the app sent the plugin the amount and the player's ped over the event bus")
 local before_sale = W.cash
 sell_nearest()
 tick(3)
@@ -2400,9 +2452,67 @@ check(#saved() == n0 and W.cash == 500000 and (W.vise_bookings or 0) == 0, "afte
 check(string.find(W.hints[#W.hints] or "", "vise-trailer-cash", 1, true) ~= nil, "and the player is told the plugin is needed")
 W.fake_cash_plugin = true
 W.cash_seen = if type(W.disk.cash) == "table" then W.disk.cash.cash_n else nil
+-- 0.4.4: a sale that would take the account past its limit (the game's, read by the plugin) is refused
+W.limit = 100000
+pay_load()
+W.cash, W.charges, W.game_booked = 60000, 0, 0
+n0 = #saved()
+buy_small() -- $15.000: $45.000 left
+tick(3)
+check(#saved() == n0 + 1 and W.cash == 45000, "account limit: buying is not limited")
+W.cash = 90000
+sell_nearest()
+tick(3)
+check(#saved() == n0 + 1 and W.cash == 90000 and string.find(sold_note .. " " .. table.concat(W.hints, " "), "Konto ist voll", 1, true) ~= nil,
+    "account limit: a sale past the limit is refused and the player is told")
+W.cash = 50000
+sell_nearest()
+tick(3)
+check(#saved() == n0 and W.cash == 62000, "account limit: within the limit it is sold")
+W.limit = nil
+W.cash, W.charges = 500000, 0
 W.cash, W.charges = 500000, 0
 pay_load({ charge_money = false })
 n0 = #saved()
+
+-- 21c. (0.4.4) a pad VISE does not see (VODKA reads a DualSense itself): the app went by the game's menu buttons
+-- in the list menu only; drawn, it stood frozen on its first page and the phone could not be put away
+pay_load()
+W.pad_connected = false
+phone(true)
+pad("RB")
+tick(3)
+local open_text = table.concat(W.frame, " | ")
+check(string.find(open_text, "Trailer kaufen", 1, true) ~= nil, "no pad for VISE: the app is open (" .. open_text:sub(1, 80) .. ")")
+press(DOWN)
+press(ACCEPT) -- the second row
+tick(2)
+local second = table.concat(W.frame, " | ")
+check(second ~= open_text, "no pad for VISE: the game's menu buttons move and choose in the drawn app")
+press(CANCEL)
+press(CANCEL)
+tick(2)
+check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) == nil, "and B closes it again")
+W.pad_connected = true
+phone(false)
+-- Escape closes it too
+phone(true)
+pad("RB")
+tick(3)
+W.keys[0x1B] = true
+tick()
+W.keys[0x1B] = nil
+tick(3)
+check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) == nil, "Escape closes the app")
+phone(false)
+-- with a pad VISE sees, the game's menu buttons are not taken a second time
+phone(true)
+pad("RB")
+tick(3)
+press(CANCEL)
+tick(2)
+check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) ~= nil, "with VISE's own pad the game's buttons are left to VISE")
+phone(false)
 
 -- 22. (0.3.64) "Position merken" is gone from the first page
 phone(true)
@@ -2750,6 +2860,10 @@ end
 local blips0 = count(W.blips) -- left by the scenarios before (blips the game kept)
 W.five = { gen = 1, payload = nil, launches = 0, sets = 0 }
 W.game_words = { [joaat(boat_model)] = "Boat Trailer" }
+-- 0.4.4: a name the game gives several trailers (German: "Anhänger") is not used; those keep the app's own names
+for i = 1, 2 do
+    W.game_words[joaat(CORE.CATALOG[i].model)] = "Anhänger"
+end
 W.disk = { save = { next_id = 5, trailers = { { id = 4, hash = BOAT, name = "Bootsanhänger", x = 3300, y = 3200, z = 0, heading = 0 } } } }
 W.settings = { splash_seconds = 0, delivery_by = "spawn" }
 W.ents[PLAYER].x, W.ents[PLAYER].y, W.ents[PLAYER].heading = 3200, 3200, 0
@@ -2780,6 +2894,8 @@ tick(3)
 check(shown("Trailer kaufen") and (W.prompts_made or 0) == prompts0, "0.4.0: choosing the icon opens the app, no prompt")
 pad("A")
 check(shown("Boat Trailer"), "0.4.0: the shop shows the game's own name")
+check(not shown("Anhänger") and shown_part("Kleiner Anhänger") and shown_part("Motorradanhänger"),
+    "0.4.4: a name the game gives several trailers is left out, the app's own names instead")
 pad("B")
 
 -- 0.4.3: "Auf GPS markieren" on a trailer's page sets a GPS route to it, one press, nothing to switch off

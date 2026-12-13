@@ -1,7 +1,6 @@
-// vise-trailer-cash 0.4.1: books the app's purchases and sales on the player's Buckme account the way the
+// vise-trailer-cash 0.5.0: books the app's purchases and sales on the player's Buckme account the way the
 // game itself does, so the game shows its own money notice ("$1.500 -> Buckme", "+ $1.200") with its sound.
-// GTA VI 1.0.2.1 (game_scarlett_master.exe) only; on any other build it does nothing and the app books
-// through VISE::_ADD_CASH instead.
+// GTA VI 1.0.2.1 (game_scarlett_master.exe) only; on any other build nothing is booked.
 //
 // The account is cash (item CURRENCY_CASH) on stacks with the place keys 0x81CC2559 and 0x006854CF in the
 // player's inventory; the wallet's stacks have 0xF8248DC6. Taking money: the game's take call (0x114A4C0) on
@@ -10,10 +9,11 @@
 // the stack's id, its place key, and its holder (the inventory item whose link at +0x68 names the stack).
 // Found and checked in game with vise-trailer-cashtest 0.1 to 0.2.6 (2026-12-13).
 //
-// The app asks by writing { cash_n, cash_delta, cash_ped } under "cash" in its store
-// (scripts/.data/vise_trailer.json). This plugin looks at that file four times a second and books each
-// cash_n once, only when the file was written in the last 3 s: the app waits 4 s for the balance to move and
-// then books through VISE itself, so a request is never booked twice. Nothing is written back.
+// 0.5.0: the app and this plugin talk over VISE's host event bus (VISE 0.5.0): the app sends
+// "vise-trailer-cash:book" { n, delta, ped } and gets "vise-trailer-cash:booked" { n, ok, why, balance, limit } back;
+// "vise-trailer-cash:ask" { ped } answers "vise-trailer-cash:account" { balance, limit }, the whole account (every
+// account stack). Up to 0.4.1 the app wrote its request into its store file and checked the balance through
+// VISE::_ADD_CASH, which reads only one of the account's stacks.
 
 #include "ped_cash.hpp"
 
@@ -37,7 +37,7 @@
 namespace {
 
 constexpr const char* kPluginName = "vise-trailer-cash";
-constexpr const char* kPluginVersion = "0.4.1";
+constexpr const char* kPluginVersion = "0.5.1";
 
 // ------------------------------------------------------------------------- the game (1.0.2.1)
 
@@ -61,6 +61,7 @@ constexpr uintptr_t kRvaFree = 0x04D9C130u;
 constexpr uintptr_t kRvaOpConst = 0x0ABB6900u;   // 16 bytes the add hands to 0x2EBA520
 constexpr uint32_t kTakeReason = 0x8F86DE4Fu;    // checked in game: the take shows the game's notice
 constexpr uint32_t kAddReason = 0xBC9403C8u;     // checked in game: the add shows the game's notice
+constexpr uint32_t kMainKey = 0x81CC2559u;       // the account's main stack: money back goes here
 constexpr uint32_t kBankKey = 0x006854CFu;       // the account stack VISE::_ADD_CASH counts as the bank
 constexpr std::size_t kLink = 0x68;              // item: the id of what it holds
 constexpr int kMaxPlaces = 32;
@@ -187,6 +188,28 @@ bool holder_of(const Money& m, const uint8_t* stack_id, uint8_t* out) noexcept
     return found == 1;
 }
 
+// 0.5.3: whether `id` is the id of an item in the player's inventory.
+bool item_exists(const Money& m, const uint8_t* id) noexcept
+{
+    static vtc::CashPlace all[kMaxItems];
+    const auto reader = [](uintptr_t a, void* d, std::size_t len) { return read_bytes(a, d, len); };
+    int n = 0;
+    for (int i = 0; i < m.ninv; ++i)
+        n = vtc::scan_inventory(m.invs[i], reader, all, n, kMaxItems, true);
+    for (int i = 0; i < n; ++i)
+        if (std::memcmp(all[i].id, id, 16) == 0)
+            return true;
+    return false;
+}
+
+bool all_zero(const uint8_t* p) noexcept
+{
+    for (int i = 0; i < 16; ++i)
+        if (p[i] != 0)
+            return false;
+    return true;
+}
+
 bool take(uintptr_t base, const vtc::CashPlace& p, int64_t amount) noexcept
 {
     alignas(16) uint8_t id[16];
@@ -212,8 +235,49 @@ struct alignas(16) PlaceList {
 // holder rule finds the holder the game itself put into that step; otherwise the transaction is dropped.
 enum AddResult { kAdded = 0, kNoTxn, kRefused, kSteps, kAmount, kRule, kEmpty, kFault };
 
+// 0.5.2: what the game planned for an add, for the log when it is not booked.
+std::string g_plan;
+
+std::string hex_id(const uint8_t* id)
+{
+    char buf[40];
+    for (int i = 0; i < 16; ++i)
+        std::snprintf(buf + 2 * i, 3, "%02x", id[i]);
+    return std::string(buf, 32);
+}
+
+std::string stack_name(const Money& m, const uint8_t* id)
+{
+    for (int i = 0; i < m.n; ++i)
+        if (std::memcmp(m.places[i].id, id, 16) == 0) {
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "stack %08X $%lld", m.places[i].key, static_cast<long long>(m.places[i].qty));
+            return buf;
+        }
+    return "a stack not in the inventory (new?) " + hex_id(id);
+}
+
+void describe_plan(const Money& m, int64_t want, bool placed, const PlaceList& list)
+{
+    g_plan = "want $" + std::to_string(want) + ", placed " + (placed ? "yes" : "no") + ", " + std::to_string(list.count) + " step(s)";
+    for (uint32_t i = 0; i < list.count && i < 8; ++i) {
+        const uint8_t* e = list.data + i * 0x38;
+        int64_t n = 0;
+        uint32_t key = 0;
+        std::memcpy(&n, e + 0x20, 8);
+        std::memcpy(&key, e + 0x30, 4);
+        uint8_t holder[16] = {};
+        const bool found = holder_of(m, e + 0x10, holder);
+        char head[64];
+        std::snprintf(head, sizeof(head), "; step %u: $%lld key %08X onto ", i + 1, static_cast<long long>(n), key);
+        g_plan += head + stack_name(m, e + 0x10) + ", holder " + hex_id(e) +
+                  (found ? (std::memcmp(holder, e, 16) == 0 ? " (rule matches)" : " (rule finds " + hex_id(holder) + ")")
+                         : " (no item links that stack)");
+    }
+}
+
 AddResult add_steps(uintptr_t base, const Money& m, const vtc::CashPlace& to, int64_t amount, const uint8_t* holder,
-                    uint32_t& steps, int& stage) noexcept
+                    uint32_t& steps, int& stage, int64_t& planned) noexcept
 {
     using TxnBegin = uintptr_t (*)(uintptr_t, uint32_t, uint8_t, uint64_t);
     using Placement = bool (*)(uintptr_t, uint32_t, int64_t, void*, void*, void*);
@@ -248,16 +312,22 @@ AddResult add_steps(uintptr_t base, const Money& m, const vtc::CashPlace& to, in
         reinterpret_cast<PlaceDrop>(base + kRvaPlaceDrop)(place);
         stage = 3;
         steps = list.count;
+        describe_plan(m, amount, placed, list);
         if (!placed || list.count != 1) {
             result = placed ? kSteps : kRefused;
         } else {
             uint8_t* e = list.data;
             int64_t n = 0;
             std::memcpy(&n, e + 0x20, 8);
+            planned = n;
             uint8_t game_holder[16] = {};
             if (n != amount) {
                 result = kAmount;
-            } else if (!holder_of(m, e + 0x10, game_holder) || std::memcmp(game_holder, e, 16) != 0) {
+            } else if (all_zero(e + 0x10) ? !item_exists(m, e)
+                                           : (!holder_of(m, e + 0x10, game_holder) || std::memcmp(game_holder, e, 16) != 0)) {
+                // a step onto an existing wallet stack: its holder must be the item linking that stack; a step
+                // onto a new wallet stack (no cash on you, seen in game 0.5.2: stack id all zero): its holder
+                // must be an item of yours. Either way the step is turned to the account stack below.
                 result = kRule;
             } else {
                 std::memcpy(e, holder, 16);
@@ -291,18 +361,63 @@ AddResult add_steps(uintptr_t base, const Money& m, const vtc::CashPlace& to, in
     return booked ? kAdded : result;
 }
 
-bool add(uintptr_t base, const Money& m, const vtc::CashPlace& to, int64_t amount, std::string& why)
+// 0.5.1: the game plans an add of more than its step limit (seen in game: $28,000) as a smaller step; the
+// amount then goes on in pieces of the size the game plans, each its own booking with the game's notice.
+// `done` is what went onto the account, also when a later piece fails.
+void add_why(AddResult r, uint32_t steps, int stage, std::string& why);
+
+bool add(uintptr_t base, const Money& m, const vtc::CashPlace& to, int64_t amount, std::string& why, int64_t& done)
 {
+    done = 0;
     uint8_t holder[16] = {};
     if (!holder_of(m, to.id, holder)) {
         why = "no holder found for the account stack";
         return false;
     }
-    uint32_t steps = 0;
-    int stage = 0;
-    switch (add_steps(base, m, to, amount, holder, steps, stage)) {
+    for (int piece = 0; piece < 50 && done < amount; ++piece) {
+        const int64_t want = amount - done;
+        int64_t planned = 0;
+        uint32_t steps = 0;
+        int stage = 0;
+        AddResult r = add_steps(base, m, to, want, holder, steps, stage, planned);
+        if (r == kAmount && planned > 0 && planned < want) {
+            r = add_steps(base, m, to, planned, holder, steps, stage, planned);
+            if (r == kAdded) {
+                done += planned;
+                continue;
+            }
+        } else if (r == kAdded) {
+            done += want;
+            continue;
+        }
+        if (r == kAmount)
+            why = "the game's step is for $" + std::to_string(planned) + ", not $" + std::to_string(want);
+        else
+            add_why(r, steps, stage, why);
+        if (done > 0)
+            why += " ($" + std::to_string(done) + " of it added)";
+        std::string stacks;
+        for (int i = 0; i < m.n; ++i) {
+            char buf[48];
+            std::snprintf(buf, sizeof(buf), "%s%08X $%lld", i ? ", " : "", m.places[i].key, static_cast<long long>(m.places[i].qty));
+            stacks += buf;
+        }
+        why += "; the game planned: " + g_plan + "; cash stacks: " + stacks;
+        return false;
+    }
+    if (done < amount) {
+        why = "still $" + std::to_string(amount - done) + " left after 50 pieces";
+        return false;
+    }
+    return true;
+}
+
+void add_why(AddResult r, uint32_t steps, int stage, std::string& why)
+{
+    switch (r) {
     case kAdded:
-        return true;
+        why.clear();
+        return;
     case kNoTxn:
         why = "the game opened no transaction";
         break;
@@ -325,18 +440,32 @@ bool add(uintptr_t base, const Money& m, const vtc::CashPlace& to, int64_t amoun
         why = "fault at step " + std::to_string(stage);
         break;
     }
-    return false;
 }
 
 // ------------------------------------------------------------------------- the app's requests
 
+// The host event bus (VISE ABI 1.3; VISE 0.5.0 has 1.5): appended to the host table after the ABI 1.1 part
+// this SDK copy declares.
+using event_fn = void(VISE_CALL*)(void* user, vise_str_view_t name, vise_str_view_t payload_json);
+struct HostEvents {
+    vise_status_t(VISE_CALL* is_menu_open)(void*, int32_t*);
+    vise_status_t(VISE_CALL* target_image)(void*, void*);
+    vise_status_t(VISE_CALL* subscribe_event)(void*, vise_str_view_t, event_fn, void*, vise_handle_t*);
+    vise_status_t(VISE_CALL* unsubscribe_event)(void*, vise_handle_t);
+    vise_status_t(VISE_CALL* emit_event)(void*, vise_str_view_t, vise_str_view_t, uint32_t);
+};
+constexpr uint32_t kEmitDeferred = 1u;
+
+const char* const kEvBook = "vise-trailer-cash:book";       // app -> plugin { n, delta, ped }
+const char* const kEvBooked = "vise-trailer-cash:booked";   // plugin -> app { n, ok, why, balance }
+const char* const kEvAsk = "vise-trailer-cash:ask";         // app -> plugin { ped }
+const char* const kEvAccount = "vise-trailer-cash:account"; // plugin -> app { balance } (-1: not found)
+
 struct State {
     vise::Host host{nullptr};
-    vise_handle_t tick{};
-    std::wstring store;
-    FILETIME seen{};
-    double since_poll = 0.0;
-    int64_t last_n = -1;
+    const HostEvents* ev = nullptr;
+    vise_handle_t subs[2]{};
+    int64_t last_n = 0;
 };
 State g;
 
@@ -346,40 +475,21 @@ void log_info(const std::string& msg)
         g.host.log(VISE_LOG_INFO, std::string(kPluginName) + ": " + msg);
 }
 
-std::wstring store_path()
+const HostEvents* events_of(const vise_host_api_v1* host)
 {
-    HMODULE self = nullptr;
-    if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                              reinterpret_cast<LPCWSTR>(&store_path), &self))
-        return L"";
-    wchar_t path[MAX_PATH * 2];
-    const DWORD n = ::GetModuleFileNameW(self, path, static_cast<DWORD>(std::size(path)));
-    if (n == 0 || n >= std::size(path))
-        return L"";
-    std::wstring p(path, n);
-    for (int i = 0; i < 2; ++i) { // drop the file name, then the plugins folder
-        const auto slash = p.find_last_of(L"\\/");
-        if (slash == std::wstring::npos)
-            return L"";
-        p.resize(slash);
-    }
-    return p + L"\\scripts\\.data\\vise_trailer.json";
+    if (host == nullptr || host->abi_minor < 3 || host->size < sizeof(vise_host_api_v1) + sizeof(HostEvents))
+        return nullptr;
+    const auto* ev = reinterpret_cast<const HostEvents*>(reinterpret_cast<const char*>(host) + sizeof(vise_host_api_v1));
+    return (ev->subscribe_event && ev->unsubscribe_event && ev->emit_event) ? ev : nullptr;
 }
 
-bool read_file(const std::wstring& path, std::string& out)
+void emit(const char* name, const std::string& json)
 {
-    HANDLE f = ::CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE)
-        return false;
-    out.clear();
-    char buf[8192];
-    DWORD got = 0;
-    bool ok = true;
-    while ((ok = ::ReadFile(f, buf, sizeof(buf), &got, nullptr) != 0) && got > 0 && out.size() < (4u << 20))
-        out.append(buf, got);
-    ::CloseHandle(f);
-    return ok;
+    if (g.ev == nullptr)
+        return;
+    const vise_str_view_t n{ name, std::strlen(name) };
+    const vise_str_view_t p{ json.data(), json.size() };
+    g.ev->emit_event(g.host.get()->ctx, n, p, kEmitDeferred);
 }
 
 // "name": value  ->  the text of the value (a number, or a string without its quotes).
@@ -417,92 +527,164 @@ bool hex16(const std::string& s, uint8_t* out)
     return true;
 }
 
-void book(int64_t n, int64_t delta, const uint8_t* ped)
+// The account limit (the most the Buckme account may hold): the game keeps it in the cash item's definition
+// (item +0x38), in the object at +0x40. Found with probes 0.5.4 (2026-12-13, a player at $100,000 in the story):
+//   +0x60 i32 100000   <- used: the account limit
+//   +0xA0 i32 20000    the cash (wallet) limit, $20,000 at every point of the story
+//   +0xF0 i32 100000   the same number again: the limit's ceiling or the next story stage? When a player has a
+//                      higher limit, check which of +0x60 / +0xF0 moved (log the object's words, 0x180 bytes)
+//                      and switch kLimitAt if it is +0xF0.
+// -1 when it can't be read.
+constexpr std::size_t kLimitObj = 0x40;
+constexpr std::size_t kLimitAt = 0x60;
+
+int64_t account_limit(const Money& m) noexcept
 {
+    if (m.accounts == 0)
+        return -1;
+    uintptr_t def = 0, obj = 0;
+    int32_t limit = 0;
+    if (!read_bytes(m.places[0].item + vtc::kItemDef, &def, 8) || !vtc::plausible(def) ||
+        !read_bytes(def + kLimitObj, &obj, 8) || !vtc::plausible(obj) || !read_bytes(obj + kLimitAt, &limit, 4))
+        return -1;
+    return (limit >= 1000 && limit <= 2000000000) ? limit : -1;
+}
+
+struct Booked {
+    bool ok = false;
+    std::string why; // "no_cash", "no_account", "fault", "build"
+    int64_t balance = -1;
+    int64_t limit = -1;
+};
+
+// 0.5.0: the whole account counts (every account stack, 0x81CC2559 and 0x006854CF): 0.4.1 took only from
+// 0x006854CF, the one stack VISE::_ADD_CASH reads, and with $98,000 on the account refused $15,000 when that
+// stack held less. A charge comes off one stack when one holds enough (the bank stack first, then the
+// largest), else off the largest ones in turn; money back goes onto the bank stack (else the largest).
+Booked book(int64_t n, int64_t delta, const uint8_t* ped)
+{
+    Booked r;
     const std::string what = "booking " + std::to_string(n) + " (" + (delta > 0 ? "+$" : "-$") +
                              std::to_string(delta > 0 ? delta : -delta) + ")";
     const uintptr_t base = game_base();
     if (base == 0) {
+        r.why = "build";
         log_info(what + ": not GTA VI 1.0.2.1, nothing booked");
-        return;
+        return r;
     }
     Money m;
     if (!find_money(base, ped, m) || m.accounts == 0) {
+        r.why = "no_account";
         log_info(what + ": the player's account was not found, nothing booked");
-        return;
+        return r;
     }
-    // 0.4.1: only the stack VISE::_ADD_CASH reads as the bank (0x545AA73A): the app checks the balance there
-    // to see the booking went through. 0.4.0 took from the largest account stack (0x81CC2559),
-    // the app saw no change and booked a second time.
+    r.balance = m.total;
     const vtc::CashPlace* bank = nullptr;
     for (int i = 0; i < m.accounts; ++i)
         if (m.places[i].key == kBankKey && (bank == nullptr || m.places[i].qty > bank->qty))
             bank = &m.places[i];
-    if (bank == nullptr) {
-        log_info(what + ": no bank stack (place key 006854CF), nothing booked");
-        return;
+    r.limit = account_limit(m);
+    if (delta > 0 && r.limit < 0)
+        log_info(what + ": the account limit could not be read, booked without it");
+    if (delta > 0 && r.limit > 0 && m.total + delta > r.limit) {
+        r.why = "full";
+        log_info(what + ": the account ($" + std::to_string(m.total) + ") would go past its limit $" + std::to_string(r.limit) +
+                 ", nothing booked");
+        return r;
     }
     if (delta > 0) {
+        // money back goes onto the main account stack 0x81CC2559 (checked in game with cashtest 0.2.6). 0.5.0 put it
+        // onto the bank stack 0x006854CF, which holds at most $20,000 (seen in game: +$28,000 gave $20,607, a
+        // further +$12,000 nothing, while the plugin thought both were booked).
+        const vtc::CashPlace* to = &m.places[0];
+        for (int i = 0; i < m.accounts; ++i)
+            if (m.places[i].key == kMainKey) {
+                to = &m.places[i];
+                break;
+            }
         std::string why;
-        const bool ok = add(base, m, *bank, delta, why);
-        log_info(what + (ok ? ": added onto the account" : ": nothing booked (" + why + ")"));
-        return;
+        int64_t done = 0;
+        r.ok = add(base, m, *to, delta, why, done);
+        r.balance = m.total + done;
+        if (!r.ok)
+            r.why = "fault";
+        log_info(what + (r.ok ? ": added onto the account" : ": nothing booked (" + why + ")"));
+        return r;
     }
     const int64_t amount = -delta;
-    if (bank->qty < amount) {
-        log_info(what + ": $" + std::to_string(bank->qty) + " on the bank stack, nothing booked");
-        return;
+    if (m.total < amount) {
+        r.why = "no_cash";
+        log_info(what + ": $" + std::to_string(m.total) + " on the account, nothing booked");
+        return r;
     }
-    if (!take(base, *bank, amount)) {
-        log_info(what + ": fault while taking, nothing booked");
-        return;
+    const vtc::CashPlace* one = (bank && bank->qty >= amount) ? bank : (m.places[0].qty >= amount ? &m.places[0] : nullptr);
+    if (one) {
+        if (!take(base, *one, amount)) {
+            r.why = "fault";
+            log_info(what + ": fault while taking, nothing booked");
+            return r;
+        }
+    } else {
+        int64_t left = amount;
+        for (int i = 0; i < m.accounts && left > 0; ++i) {
+            const int64_t part = m.places[i].qty < left ? m.places[i].qty : left;
+            if (part <= 0)
+                continue;
+            if (!take(base, m.places[i], part)) {
+                r.why = "fault";
+                r.balance = m.total - (amount - left);
+                log_info(what + ": fault while taking, $" + std::to_string(amount - left) + " of it taken");
+                return r;
+            }
+            left -= part;
+        }
     }
-    log_info(what + ": taken off the account");
+    r.ok = true;
+    r.balance = m.total - amount;
+    log_info(what + ": taken off the account ($" + std::to_string(r.balance) + " left)");
+    return r;
 }
 
-void look()
+void VISE_CALL on_book(void*, vise_str_view_t, vise_str_view_t payload)
 {
-    WIN32_FILE_ATTRIBUTE_DATA attr{};
-    if (!::GetFileAttributesExW(g.store.c_str(), GetFileExInfoStandard, &attr))
-        return;
-    if (::CompareFileTime(&attr.ftLastWriteTime, &g.seen) == 0)
-        return;
-    std::string text;
-    if (!read_file(g.store, text))
-        return;
-    g.seen = attr.ftLastWriteTime;
+    const std::string text(payload.data ? payload.data : "", payload.len);
     std::string sn, sd, sp;
-    if (!field(text, "cash_n", sn) || !field(text, "cash_delta", sd) || !field(text, "cash_ped", sp))
+    if (!field(text, "n", sn) || !field(text, "delta", sd) || !field(text, "ped", sp))
         return;
     const int64_t n = std::strtoll(sn.c_str(), nullptr, 10);
-    if (n == g.last_n)
-        return;
-    g.last_n = n;
-    FILETIME now{};
-    ::GetSystemTimeAsFileTime(&now);
-    const auto ticks = [](const FILETIME& f) {
-        return static_cast<int64_t>((static_cast<uint64_t>(f.dwHighDateTime) << 32) | f.dwLowDateTime);
-    };
-    if ((ticks(now) - ticks(attr.ftLastWriteTime)) > 3 * 10000000LL) {
-        log_info("booking " + sn + " is older than 3 s: left to the app");
-        return;
-    }
     const int64_t delta = static_cast<int64_t>(std::strtod(sd.c_str(), nullptr));
     uint8_t ped[16];
-    if (delta == 0 || delta > kMaxBooking || delta < -kMaxBooking || !hex16(sp, ped)) {
-        log_info("booking " + sn + ": not a booking the app makes, ignored");
+    Booked r;
+    if (n == g.last_n) {
+        log_info("booking " + sn + " came twice: booked once");
         return;
     }
-    book(n, delta, ped);
+    g.last_n = n;
+    if (delta == 0 || delta > kMaxBooking || delta < -kMaxBooking || !hex16(sp, ped)) {
+        log_info("booking " + sn + ": not a booking the app makes, ignored");
+        r.why = "bad";
+    } else {
+        r = book(n, delta, ped);
+    }
+    emit(kEvBooked, "{\"n\":" + std::to_string(n) + ",\"ok\":" + (r.ok ? "true" : "false") + ",\"why\":\"" + r.why +
+                        "\",\"balance\":" + std::to_string(r.balance) +
+                        ",\"limit\":" + std::to_string(r.limit) + "}");
 }
 
-void VISE_CALL on_tick(void*, double dt)
+
+void VISE_CALL on_ask(void*, vise_str_view_t, vise_str_view_t payload)
 {
-    g.since_poll += dt;
-    if (g.since_poll < 0.25)
-        return;
-    g.since_poll = 0.0;
-    look();
+    const std::string text(payload.data ? payload.data : "", payload.len);
+    std::string sp;
+    uint8_t ped[16];
+    int64_t balance = -1, limit = -1;
+    const uintptr_t base = game_base();
+    Money m;
+    if (base != 0 && field(text, "ped", sp) && hex16(sp, ped) && find_money(base, ped, m) && m.accounts > 0) {
+        balance = m.total;
+        limit = account_limit(m);
+    }
+    emit(kEvAccount, "{\"balance\":" + std::to_string(balance) + ",\"limit\":" + std::to_string(limit) + "}");
 }
 
 } // namespace
@@ -514,29 +696,25 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         return status;
     if (g.host)
         return VISE_ERR_ALREADY_REGISTERED;
-    if (!api.has_capability("script_tick"))
-        return VISE_ERR_NOT_SUPPORTED;
     if (const auto status = vise::fill_info(info, kPluginName, kPluginVersion, "vise-trailer"); status != VISE_OK)
         return status;
     g = State{};
     g.host = api;
-    g.store = store_path();
-    WIN32_FILE_ATTRIBUTE_DATA attr{};
-    std::string text, sn;
-    if (::GetFileAttributesExW(g.store.c_str(), GetFileExInfoStandard, &attr) && read_file(g.store, text)) {
-        g.seen = attr.ftLastWriteTime; // a request from an earlier start is not booked again
-        if (field(text, "cash_n", sn))
-            g.last_n = std::strtoll(sn.c_str(), nullptr, 10);
+    g.ev = events_of(host);
+    if (g.ev == nullptr) {
+        log_info(std::string("loaded ") + kPluginVersion + ", but this VISE has no event bus (needs VISE 0.5.0): nothing is booked");
+        return VISE_OK;
     }
-    vise_handle_t handle{};
-    if (const auto status = api.register_tick(&on_tick, nullptr, &handle); status != VISE_OK) {
-        g = State{};
-        return status;
+    const vise_str_view_t book_name{ kEvBook, std::strlen(kEvBook) };
+    const vise_str_view_t ask_name{ kEvAsk, std::strlen(kEvAsk) };
+    if (g.ev->subscribe_event(host->ctx, book_name, &on_book, nullptr, &g.subs[0]) != VISE_OK ||
+        g.ev->subscribe_event(host->ctx, ask_name, &on_ask, nullptr, &g.subs[1]) != VISE_OK) {
+        log_info(std::string("loaded ") + kPluginVersion + ", but could not listen to the app: nothing is booked");
+        return VISE_OK;
     }
-    g.tick = handle;
     log_info(std::string("loaded ") + kPluginVersion +
              (game_base() != 0 ? ", GTA VI 1.0.2.1 found: purchases and sales go through the game"
-                               : ", game build not recognised: the app books through VISE"));
+                               : ", game build not recognised: nothing is booked"));
     return VISE_OK;
 }
 
@@ -544,7 +722,8 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host)
 {
     if (!g.host || g.host.get() != host)
         return;
-    if (vise_handle_valid(g.tick))
-        (void)g.host.unregister_tick(g.tick);
+    for (auto& s : g.subs)
+        if (g.ev && vise_handle_valid(s))
+            (void)g.ev->unsubscribe_event(host->ctx, s);
     g = State{};
 }

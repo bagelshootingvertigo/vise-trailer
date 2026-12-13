@@ -6,7 +6,7 @@
 
 local Core = {}
 
-Core.VERSION = "0.4.3"
+Core.VERSION = "0.4.4"
 Core.SAVE_VERSION = 1
 Core.MAX_OWNED = 10 -- the owned list must fit one list menu (12 rows) with room for "back"
 Core.MAX_ROWS = 12 -- the game's list menu, as list_menu_helpers allows it
@@ -70,7 +70,7 @@ Core.LANGS = {
             back = "Zurück", shop_sub = "Lieferung zu dir · %d/%d belegt", owned_sub = "%d von %d, nächster zuerst",
             deliver = "Zu mir liefern", sell = "Verkaufen", route = "Auf GPS markieren", gps_marked = "%s auf dem GPS markiert.", too_near = "%s steht nur %s entfernt. Für eine neue Lieferung musst du mindestens %s weg sein.", away = "%s entfernt", keep = "Nein, behalten",
             sell_yes = "Ja, %s verkaufen", sell_q = "Verkaufen?", gone = "%s #%d ist dann weg.",
-            arrived = "%s ist da.", coming = "%s wird geliefert.", sold = "%s verkauft.", sell_for = "Ja, für %s verkaufen", sold_paid = "%s verkauft, %s aufs Konto.", sold_cash = "%s verkauft, %s als Bargeld (das Konto nahm es nicht).", refunding = "Geld wird gutgeschrieben …", refund_failed = "Gutschrift ging nicht durch: %s nicht verkauft.",
+            arrived = "%s ist da.", coming = "%s wird geliefert.", sold = "%s verkauft.", sell_for = "Ja, für %s verkaufen", sold_paid = "%s verkauft, %s aufs Konto.", sold_cash = "%s verkauft, %s als Bargeld (das Konto nahm es nicht).", refunding = "Geld wird gutgeschrieben …", refund_failed = "Gutschrift ging nicht durch: %s nicht verkauft.", account_full = "Dein Konto ist voll (Limit %s): %s nicht verkauft.",
             failed = "Lieferung fehlgeschlagen. Details in vise.log.",
             menu_failed = "Das Menü ließ sich nicht öffnen. Details in vise.log.",
             none_owned = "Du hast noch keinen Trailer.", full = "Du hast schon %d Trailer. Verkaufe erst einen.",
@@ -94,7 +94,7 @@ Core.LANGS = {
             back = "Back", shop_sub = "Delivered to you · %d/%d in use", owned_sub = "%d of %d, nearest first",
             deliver = "Deliver to me", sell = "Sell", route = "Mark on GPS", gps_marked = "%s marked on the GPS.", too_near = "%s is only %s away. To have it delivered again, be at least %s away.", away = "%s away", keep = "No, keep it",
             sell_yes = "Yes, sell %s", sell_q = "Sell?", gone = "%s #%d will be gone.",
-            arrived = "%s has arrived.", coming = "%s is on its way.", sold = "%s sold.", sell_for = "Yes, sell for %s", sold_paid = "%s sold, %s to your account.", sold_cash = "%s sold, %s as cash (the account would not take it).", refunding = "Paying you back …", refund_failed = "The money did not come through: %s not sold.",
+            arrived = "%s has arrived.", coming = "%s is on its way.", sold = "%s sold.", sell_for = "Yes, sell for %s", sold_paid = "%s sold, %s to your account.", sold_cash = "%s sold, %s as cash (the account would not take it).", refunding = "Paying you back …", refund_failed = "The money did not come through: %s not sold.", account_full = "Your account is full (limit %s): %s not sold.",
             failed = "Delivery failed. Details in vise.log.",
             menu_failed = "The menu could not open. Details in vise.log.",
             none_owned = "You don't own a trailer yet.", full = "You already have %d trailers. Sell one first.",
@@ -119,7 +119,7 @@ Core.LANGS = {
             owned_sub = "%d sur %d, la plus proche d'abord", deliver = "Me la livrer", sell = "Vendre", route = "Marquer sur le GPS", gps_marked = "%s marquée sur le GPS.", too_near = "%s n'est qu'à %s. Pour une nouvelle livraison, éloignez-vous d'au moins %s.",
             away = "à %s", keep = "Non, la garder", sell_yes = "Oui, vendre : %s", sell_q = "Vendre ?",
             gone = "%s #%d sera supprimée.", arrived = "Livraison arrivée : %s.", coming = "En route : %s.",
-            sold = "Vendue : %s.", sell_for = "Oui, vendre pour %s", sold_paid = "Vendue : %s, %s sur le compte.", sold_cash = "Vendue : %s, %s en liquide (le compte l'a refusé).", refunding = "Remboursement en cours …", refund_failed = "Le remboursement a échoué : %s pas vendue.", failed = "Échec de la livraison. Détails dans vise.log.",
+            sold = "Vendue : %s.", sell_for = "Oui, vendre pour %s", sold_paid = "Vendue : %s, %s sur le compte.", sold_cash = "Vendue : %s, %s en liquide (le compte l'a refusé).", refunding = "Remboursement en cours …", refund_failed = "Le remboursement a échoué : %s pas vendue.", account_full = "Votre compte est plein (limite %s) : %s pas vendue.", failed = "Échec de la livraison. Détails dans vise.log.",
             menu_failed = "Le menu n'a pas pu s'ouvrir. Détails dans vise.log.",
             none_owned = "Vous n'avez pas encore de remorque.",
             full = "Vous avez déjà %d remorques. Vendez-en une d'abord.",
@@ -144,7 +144,7 @@ Core.LANGS = {
             owned_sub = "%d de %d, el más cercano primero", deliver = "Traérmelo", sell = "Vender", route = "Marcar en el GPS", gps_marked = "%s marcado en el GPS.", too_near = "%s está a solo %s. Para pedir otra entrega, aléjate al menos %s.",
             away = "a %s", keep = "No, conservarlo", sell_yes = "Sí, vender %s", sell_q = "¿Vender?",
             gone = "Se eliminará %s #%d.", arrived = "Ha llegado: %s.", coming = "En camino: %s.",
-            sold = "Vendido: %s.", sell_for = "Sí, vender por %s", sold_paid = "Vendido: %s, %s a tu cuenta.", sold_cash = "Vendido: %s, %s en efectivo (la cuenta no lo aceptó).", refunding = "Abonando el dinero …", refund_failed = "El abono no se completó: %s no vendido.", failed = "La entrega falló. Detalles en vise.log.",
+            sold = "Vendido: %s.", sell_for = "Sí, vender por %s", sold_paid = "Vendido: %s, %s a tu cuenta.", sold_cash = "Vendido: %s, %s en efectivo (la cuenta no lo aceptó).", refunding = "Abonando el dinero …", refund_failed = "El abono no se completó: %s no vendido.", account_full = "Tu cuenta está llena (límite %s): %s no vendido.", failed = "La entrega falló. Detalles en vise.log.",
             menu_failed = "No se pudo abrir el menú. Detalles en vise.log.",
             none_owned = "Todavía no tienes ningún remolque.", full = "Ya tienes %d remolques. Vende uno primero.",
             no_space = "No hay sitio libre aquí. Ve a una zona despejada o a una carretera.",
@@ -168,7 +168,7 @@ Core.LANGS = {
             owned_sub = "%d di %d, il più vicino prima", deliver = "Consegnalo a me", sell = "Vendi", route = "Segna sul GPS", gps_marked = "%s segnato sul GPS.", too_near = "%s è a soli %s. Per una nuova consegna allontanati di almeno %s.",
             away = "a %s", keep = "No, tienilo", sell_yes = "Sì, vendi %s", sell_q = "Vendere?",
             gone = "%s #%d verrà rimosso.", arrived = "Arrivato: %s.", coming = "In consegna: %s.",
-            sold = "Venduto: %s.", sell_for = "Sì, vendi per %s", sold_paid = "Venduto: %s, %s sul conto.", sold_cash = "Venduto: %s, %s in contanti (il conto non li ha accettati).", refunding = "Accredito in corso …", refund_failed = "L'accredito non è andato a buon fine: %s non venduto.", failed = "Consegna non riuscita. Dettagli in vise.log.",
+            sold = "Venduto: %s.", sell_for = "Sì, vendi per %s", sold_paid = "Venduto: %s, %s sul conto.", sold_cash = "Venduto: %s, %s in contanti (il conto non li ha accettati).", refunding = "Accredito in corso …", refund_failed = "L'accredito non è andato a buon fine: %s non venduto.", account_full = "Il tuo conto è pieno (limite %s): %s non venduto.", failed = "Consegna non riuscita. Dettagli in vise.log.",
             menu_failed = "Impossibile aprire il menu. Dettagli in vise.log.",
             none_owned = "Non hai ancora un rimorchio.", full = "Hai già %d rimorchi. Vendine prima uno.",
             no_space = "Qui non c'è spazio libero. Spostati in un'area aperta o su una strada.",
@@ -192,7 +192,7 @@ Core.LANGS = {
             owned_sub = "%d de %d, o mais próximo primeiro", deliver = "Entregar para mim", sell = "Vender", route = "Marcar no GPS", gps_marked = "%s marcado no GPS.", too_near = "%s está a só %s. Para pedir outra entrega, afaste-se pelo menos %s.",
             away = "a %s", keep = "Não, manter", sell_yes = "Sim, vender %s", sell_q = "Vender?",
             gone = "%s #%d será removido.", arrived = "Chegou: %s.", coming = "A caminho: %s.",
-            sold = "Vendido: %s.", sell_for = "Sim, vender por %s", sold_paid = "Vendido: %s, %s na conta.", sold_cash = "Vendido: %s, %s em dinheiro (a conta não aceitou).", refunding = "Creditando o dinheiro …", refund_failed = "O crédito não foi concluído: %s não vendido.", failed = "A entrega falhou. Detalhes em vise.log.",
+            sold = "Vendido: %s.", sell_for = "Sim, vender por %s", sold_paid = "Vendido: %s, %s na conta.", sold_cash = "Vendido: %s, %s em dinheiro (a conta não aceitou).", refunding = "Creditando o dinheiro …", refund_failed = "O crédito não foi concluído: %s não vendido.", account_full = "Sua conta está cheia (limite %s): %s não vendido.", failed = "A entrega falhou. Detalhes em vise.log.",
             menu_failed = "Não foi possível abrir o menu. Detalhes em vise.log.",
             none_owned = "Você ainda não tem reboques.", full = "Você já tem %d reboques. Venda um primeiro.",
             no_space = "Não há espaço livre aqui. Vá para uma área aberta ou uma estrada.",
@@ -216,7 +216,7 @@ Core.LANGS = {
             owned_sub = "%d z %d, najbliższe najpierw", deliver = "Dostarcz do mnie", sell = "Sprzedaj", route = "Zaznacz na GPS", gps_marked = "%s zaznaczono na GPS.", too_near = "%s jest tylko %s stąd. Aby zamówić ponowną dostawę, odejdź co najmniej %s.",
             away = "%s stąd", keep = "Nie, zatrzymaj", sell_yes = "Tak, sprzedaj: %s", sell_q = "Sprzedać?",
             gone = "%s #%d zniknie.", arrived = "Dostarczono: %s.", coming = "W drodze: %s.",
-            sold = "Sprzedano: %s.", sell_for = "Tak, sprzedaj za %s", sold_paid = "Sprzedano: %s, %s na konto.", sold_cash = "Sprzedano: %s, %s w gotówce (konto ich nie przyjęło).", refunding = "Zwrot pieniędzy …", refund_failed = "Zwrot nie przeszedł: %s nie sprzedano.", failed = "Dostawa nie powiodła się. Szczegóły w vise.log.",
+            sold = "Sprzedano: %s.", sell_for = "Tak, sprzedaj za %s", sold_paid = "Sprzedano: %s, %s na konto.", sold_cash = "Sprzedano: %s, %s w gotówce (konto ich nie przyjęło).", refunding = "Zwrot pieniędzy …", refund_failed = "Zwrot nie przeszedł: %s nie sprzedano.", account_full = "Twoje konto jest pełne (limit %s): %s nie sprzedano.", failed = "Dostawa nie powiodła się. Szczegóły w vise.log.",
             menu_failed = "Nie udało się otworzyć menu. Szczegóły w vise.log.",
             none_owned = "Nie masz jeszcze przyczepy.", full = "Masz już %d przyczep. Najpierw sprzedaj jedną.",
             no_space = "Brak wolnego miejsca. Przejdź na otwarty teren lub na drogę.",
