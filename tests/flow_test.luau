@@ -2505,13 +2505,33 @@ W.keys[0x1B] = nil
 tick(3)
 check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) == nil, "Escape closes the app")
 phone(false)
--- with a pad VISE sees, the game's menu buttons are not taken a second time
+-- 0.4.5: VISE reports a pad (another or a virtual one) and does not see the DualSense in the hand: the game's
+-- buttons still work (0.4.4 left them to VISE then, and the app took no button at all)
 phone(true)
 pad("RB")
 tick(3)
 press(CANCEL)
 tick(2)
-check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) ~= nil, "with VISE's own pad the game's buttons are left to VISE")
+check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) == nil,
+    "0.4.5: a pad VISE reports does not switch the game's buttons off")
+phone(false)
+-- and a button VISE reads itself is not taken a second time when the game sees it a tick longer
+phone(true)
+pad("RB")
+tick(3)
+press(DOWN)
+press(ACCEPT)
+tick(2)
+local sub = table.concat(W.frame, " | ")
+check(string.find(sub, "Trailer kaufen", 1, true) == nil, "0.4.5: the game's buttons open a page (" .. sub:sub(1, 60) .. ")")
+W.pad.B, W.held.B, W.down[CANCEL] = true, true, true
+tick()
+W.held.B = nil -- VISE has let go, the game not yet
+tick()
+W.down[CANCEL] = false
+tick(3)
+check(string.find(table.concat(W.frame, " | "), "Trailer kaufen", 1, true) ~= nil,
+    "0.4.5: one B is one step back, not two (the app is still open)")
 phone(false)
 
 -- 22. (0.3.64) "Position merken" is gone from the first page
@@ -2926,6 +2946,8 @@ check(W.routes[2] == nil, "arrived: the route goes by itself")
 W.five.gen, W.five.payload = 2, nil
 seconds(2)
 check(count(W.blips) == blips0 and W.disk.save == nil, "0.4.0: a save without trailers: none, and nothing taken over again")
+check(W.five.payload == "T1;1",
+    "0.4.5: a save without trailers gets its empty list at once, so nothing is deleted when the game saves (" .. tostring(W.five.payload) .. ")")
 W.five.gen, W.five.payload = 3, "T1;5;4," .. BOAT .. ",3300.00,3200.00,0.00,0.000"
 seconds(2)
 check(count(W.blips) == blips0 + 1, "the save with the trailer: it is back")

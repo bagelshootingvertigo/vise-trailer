@@ -56,7 +56,7 @@ The game must be closed: while it runs, the files are locked.
 3. Start the game through VISE. `vise.log` (next to the runner) should show:
 
    ```
-   vise_trailer: 0.4.4 loaded, 0 trailers owned
+   vise_trailer: 0.4.5 loaded, 0 trailers owned
    vise_trailer: story save load 0: 0 trailers
    ```
 
@@ -70,13 +70,13 @@ Close the game first.
    replaces them, and you put your values back in `SETTINGS` afterwards.
 2. From the new release zip, copy the contents of its `bin\` folder over your VISE `bin\` folder and replace
    every file (the five files in `scripts\` and `scripts\lib\`, and `plugins\vise-trailer-cash.asi`).
-3. Start the game through VISE. `vise.log` shows the new version (`vise_trailer: 0.4.4 loaded`).
+3. Start the game through VISE. `vise.log` shows the new version (`vise_trailer: 0.4.5 loaded`).
 
 Your trailers are kept: they live in your story saves (VISE 0.5.0) or in `bin\scripts\.data\vise_trailer.json`.
 Do not delete the `.data` folder. The first start of 0.4.0 or later moves trailers from `.data` into the save
 that is loaded, once.
 
-Coming from 0.4.3: replace `plugins\vise-trailer-cash.asi` too (0.5.1). The app 0.4.4 and the plugin 0.5.1
+Coming from 0.4.3: replace `plugins\vise-trailer-cash.asi` too (0.5.1). The app (0.4.4 or later) and the plugin 0.5.1
 only work together: with the old plugin nothing is bought or sold.
 
 Coming from 0.3.x, also:

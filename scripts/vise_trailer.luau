@@ -2987,6 +2987,17 @@ local function drawing_works(): boolean
 end
 
 local function open_app()
+    -- 0.4.5: which controller VISE reads, once per opening: a report of buttons that do nothing then says whether
+    -- VISE sees the pad in the hand at all (a DualSense the runner reads itself, it does not)
+    do
+        local inp: any = vise.input
+        local function ask(f: string): string
+            local ok, v = pcall(function() return inp[f]() end)
+            return if ok and v ~= nil then tostring(v) else "?"
+        end
+        log("controller: VISE " .. (if ask("pad_connected") == "true" then "reads a pad: " .. ask("pad_type") .. " '"
+            .. ask("pad_name") .. "' through " .. ask("pad_backend") else "reads no pad (only keys)"))
+    end
     Five.ask() -- 0.4.4: the account as the plugin sees it, for the shop
     if SETTINGS.trace_app_seconds > 0 then
         trace_until = clock + SETTINGS.trace_app_seconds
@@ -3380,15 +3391,29 @@ end
 -- module's update out, follow the row here from every source (the game's menu controls, the pad's
 -- d-pad and stick, the arrow keys), put the game's highlight on it only when the buttons have been
 -- still for a moment (2, 7 and 15 ticks), and take A only once they have been still for 3.
+-- 0.4.5: each of up, down, A and B in all three of the game's families (game menu, script pad, frontend),
+-- as VISE's own UI kit reads them: which family the game keeps mapped outside its own menus differs, and a pad
+-- only the game reads (a DualSense) comes only through these.
 local MENU = {
-    vise.joaat("INPUT_GAME_MENU_UP"), vise.joaat("INPUT_GAME_MENU_DOWN"),
-    vise.joaat("INPUT_GAME_MENU_ACCEPT"), vise.joaat("INPUT_GAME_MENU_CANCEL"),
+    { 0x911CB09E, 0x0DC15ADD, 0x6319DB71 }, { 0x4403F97F, 0xB1DA5574, 0x05CA7C52 },
+    { 0x43DBF61F, 0x37933367, 0xC7B5340A }, { 0x308588E6, 0x22A3B800, 0x156F7119 },
 }
+local FAMILY = { "game menu", "script pad", "frontend" }
+local said_family: { [number]: boolean } = {}
 local LT = { at = 1, held = { false, false, false, false }, off = { 9, 9, 9, 9 }, rep = 0.0, idle = 0, pend = false }
 
-local function control_down(h: number): boolean
-    local ok, v = call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, h)
-    return ok and v == true
+local function control_down(list: { number }): boolean
+    for i, h in list do
+        local ok, v = call("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, h)
+        if ok and v == true then
+            if not said_family[i] then
+                said_family[i] = true
+                log("the game's " .. FAMILY[i] .. " buttons reach the app")
+            end
+            return true
+        end
+    end
+    return false
 end
 
 local function key_down(vk: number): boolean
@@ -3498,16 +3523,20 @@ end
 -- 0.4.4: the game's own menu buttons for the drawn app, read before they are switched off for the phone. VISE
 -- reads the pad through XInput or SDL3; a DualSense the runner reads itself (VODKA: "reading the DualSense
 -- directly") is not there for VISE, and the app stood frozen on its first page with no way to close it. These
--- count only while VISE has no pad of its own, so a press is never taken twice.
+-- count only while nothing VISE reads itself is down, so a press is never taken twice.
+-- 0.4.5: no longer "only while VISE has no pad": VISE can report a pad (another controller, a virtual one) and
+-- still not see the DualSense in the hand; the app then took no button at all. Now the game's buttons count
+-- whenever no key, pad button or stick VISE reads is held (the game's menu takes those too).
 local game_menu = { held = { false, false, false, false }, press = { false, false, false, false } }
 local function game_menu_step()
-    local ok, connected = pcall(vise.input.pad_connected)
-    -- and not while a key of the app's own is down (the game's menu takes arrows and Enter too)
-    local use = not (ok and connected == true)
-        and not (key_down(0x26) or key_down(0x28) or key_down(0x0D) or key_down(0x08) or key_down(0x1B))
+    local use = not (key_down(0x26) or key_down(0x28) or key_down(0x0D) or key_down(0x08) or key_down(0x1B))
+        and not (pad_held("DPAD_UP") or pad_held("DPAD_DOWN") or pad_held("A") or pad_held("B"))
+        and math.abs(stick_y()) < 0.3
     for i = 1, 4 do
-        local down = use and control_down(MENU[i])
-        game_menu.press[i] = down and not game_menu.held[i]
+        -- held is kept even while not used: a game button that is still down when VISE's copy of it is let go
+        -- (the game may see it a frame later) is no second press
+        local down = control_down(MENU[i])
+        game_menu.press[i] = use and down and not game_menu.held[i]
         game_menu.held[i] = down
     end
 end
@@ -4642,6 +4671,13 @@ Five.slot_step = function()
     next_id = data.next_id
     if app.open then
         close_app()
+    end
+    if payload == nil then
+        -- 0.4.5: a save without a trailer part gets one at once, also an empty one: VISE deletes a part that was
+        -- asked for and never set when the game saves, and a runner without that call (XGameSave slot 26) ends
+        -- the game there, at the first autosave.
+        dirty = true
+        write_save()
     end
     log(string.format("story save load %d: %d trailers", gen, #trailers))
 end

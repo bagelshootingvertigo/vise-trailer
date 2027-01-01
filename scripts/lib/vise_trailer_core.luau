@@ -6,7 +6,7 @@
 
 local Core = {}
 
-Core.VERSION = "0.4.4"
+Core.VERSION = "0.4.5"
 Core.SAVE_VERSION = 1
 Core.MAX_OWNED = 10 -- the owned list must fit one list menu (12 rows) with room for "back"
 Core.MAX_ROWS = 12 -- the game's list menu, as list_menu_helpers allows it

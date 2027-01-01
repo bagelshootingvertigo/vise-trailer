@@ -288,7 +288,7 @@ Die Mod zeichnet mit den Sprites des Spiels und braucht dafür das VISE-Overlay 
 Im `vise.log` sollte danach stehen:
 
 ```
-vise_trailer: 0.4.4 loaded, 0 trailers owned
+vise_trailer: 0.4.5 loaded, 0 trailers owned
 vise_trailer: story save load 0: 0 trailers
 ui_kit: drawing with game (game sprites)
 vise_trailer: phone icon added
@@ -304,13 +304,13 @@ Spiel vorher schließen (laufend sind die Dateien gesperrt).
    neue Datei überschreibt sie; trage deine Werte danach wieder oben in `SETTINGS` ein.
 2. Aus dem neuen Release-Zip den Inhalt von `bin\` über deinen VISE-`bin\`-Ordner kopieren und alles
    ersetzen (die fünf Dateien in `scripts\` und `scripts\lib\` und `plugins\vise-trailer-cash.asi`).
-3. Spiel über VISE starten; im `vise.log` steht die neue Version (`vise_trailer: 0.4.4 loaded`).
+3. Spiel über VISE starten; im `vise.log` steht die neue Version (`vise_trailer: 0.4.5 loaded`).
 
 Deine Trailer bleiben: Sie stehen im Spielstand (VISE 0.5.0) bzw. in `bin\scripts\.data\vise_trailer.json`;
 den Ordner `.data` nicht löschen. Beim ersten Start ab 0.4.0 wandern Trailer aus `.data` einmal in den
 geladenen Spielstand.
 
-Von 0.4.3: auch `plugins\vise-trailer-cash.asi` ersetzen (0.5.1). App 0.4.4 und Plugin 0.5.1 gehören zusammen;
+Von 0.4.3: auch `plugins\vise-trailer-cash.asi` ersetzen (0.5.1). App (ab 0.4.4) und Plugin 0.5.1 gehören zusammen;
 mit dem alten Plugin wird nichts gekauft oder verkauft.
 
 Von 0.3.x auf 0.4.x zusätzlich:
